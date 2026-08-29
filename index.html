@@ -4,6 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Staff Clock — Kiosk</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#231F1E">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Staff Clock">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="icon" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -395,13 +403,13 @@
 
   // ====== PASTE YOUR FIREBASE CONFIG HERE ======
   const firebaseConfig = {
-  apiKey: "AIzaSyDwT2SHKfLrFXLBW_ukItUlaXvGdI2p1Gs",
-  authDomain: "studio-threads-timeclock.firebaseapp.com",
-  projectId: "studio-threads-timeclock",
-  storageBucket: "studio-threads-timeclock.firebasestorage.app",
-  messagingSenderId: "616007324094",
-  appId: "1:616007324094:web:d0a8efaff2ac378c7b69ef"
-};
+    apiKey: "YOUR_API_KEY",
+    authDomain: "YOUR_PROJECT.firebaseapp.com",
+    projectId: "YOUR_PROJECT_ID",
+    storageBucket: "YOUR_PROJECT.appspot.com",
+    messagingSenderId: "YOUR_SENDER_ID",
+    appId: "YOUR_APP_ID"
+  };
   // ==============================================
 
   const app = initializeApp(firebaseConfig);
@@ -585,6 +593,12 @@
     toast.classList.toggle('out', !!isOut);
     toast.classList.add('show');
     setTimeout(() => toast.classList.remove('show'), 3000);
+  }
+
+  if('serviceWorker' in navigator){
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(err => console.log('SW registration failed:', err));
+    });
   }
 </script>
 </body>
