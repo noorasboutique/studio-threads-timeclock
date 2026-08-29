@@ -228,8 +228,69 @@
   ::-webkit-scrollbar{ width:8px; }
   ::-webkit-scrollbar-thumb{ background:rgba(239,233,225,0.15); border-radius:10px; }
 </style>
+<style>
+  .pin-screen{
+    position:fixed; inset:0; background:var(--ink);
+    display:flex; align-items:center; justify-content:center;
+    z-index:200; padding:20px;
+  }
+  .pin-card{
+    background:var(--paper-raised); border-radius:20px;
+    padding:36px 32px; width:100%; max-width:320px; text-align:center;
+    box-shadow:0 20px 60px rgba(0,0,0,0.4);
+  }
+  .pin-card h2{ font-size:20px; margin:0 0 4px; color:var(--ink); }
+  .pin-card .sub{
+    font-family:'Space Mono', monospace; font-size:11px; letter-spacing:0.1em;
+    text-transform:uppercase; color:rgba(35,31,30,0.45); margin-bottom:22px; display:block;
+  }
+  .pin-dots{ display:flex; justify-content:center; gap:12px; margin-bottom:22px; }
+  .pin-dot{
+    width:14px; height:14px; border-radius:50%;
+    border:2px solid rgba(35,31,30,0.25); transition:background .1s;
+  }
+  .pin-dot.filled{ background:var(--brass); border-color:var(--brass); }
+  .pin-keypad{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .pin-key{
+    padding:16px 0; border-radius:12px; border:1px solid rgba(35,31,30,0.12);
+    background:#fff; font-family:'Fraunces',serif; font-size:20px; font-weight:600;
+    cursor:pointer; color:var(--ink);
+  }
+  .pin-key:active{ background:rgba(35,31,30,0.06); }
+  .pin-key.clear{ font-family:'Space Mono',monospace; font-size:12px; text-transform:uppercase; }
+  .pin-error{
+    color:var(--danger); font-family:'Space Mono', monospace; font-size:12px;
+    margin-top:14px; min-height:16px;
+  }
+</style>
 </head>
 <body>
+<div id="kiosk-content" style="display:none; flex-direction:column; height:100vh;">
+
+<div class="pin-screen" id="pin-screen">
+  <div class="pin-card">
+    <h2>Studio Threads</h2>
+    <span class="sub">Enter Store PIN</span>
+    <div class="pin-dots" id="pin-dots">
+      <div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div>
+    </div>
+    <div class="pin-keypad" id="pin-keypad">
+      <button class="pin-key" data-num="1">1</button>
+      <button class="pin-key" data-num="2">2</button>
+      <button class="pin-key" data-num="3">3</button>
+      <button class="pin-key" data-num="4">4</button>
+      <button class="pin-key" data-num="5">5</button>
+      <button class="pin-key" data-num="6">6</button>
+      <button class="pin-key" data-num="7">7</button>
+      <button class="pin-key" data-num="8">8</button>
+      <button class="pin-key" data-num="9">9</button>
+      <button class="pin-key clear" id="pin-clear">Clear</button>
+      <button class="pin-key" data-num="0">0</button>
+      <button class="pin-key clear" id="pin-back">⌫</button>
+    </div>
+    <div class="pin-error" id="pin-error"></div>
+  </div>
+</div>
 
 <header>
   <div class="brand">
@@ -268,6 +329,8 @@
   <span class="tdot"></span>
   <span id="toast-text">Clocked in</span>
 </div>
+</div>
+<!-- /#kiosk-content -->
 
 <!-- Firebase -->
 <script type="module">
@@ -277,15 +340,68 @@
     query, where, orderBy, getDocs, serverTimestamp, Timestamp
   } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
+  // ====== SET YOUR STORE PIN HERE ======
+  const STORE_PIN = "1234";
+  // ======================================
+
+  const pinScreen = document.getElementById('pin-screen');
+  const kioskContent = document.getElementById('kiosk-content');
+  const pinDotsEl = document.getElementById('pin-dots');
+  const pinErrorEl = document.getElementById('pin-error');
+  let pinEntry = "";
+
+  function renderPinDots(){
+    pinDotsEl.querySelectorAll('.pin-dot').forEach((dot, i) => {
+      dot.classList.toggle('filled', i < pinEntry.length);
+    });
+  }
+
+  function unlockKiosk(){
+    pinScreen.style.display = 'none';
+    kioskContent.style.display = 'flex';
+    sessionStorage.setItem('kiosk_unlocked', 'true');
+  }
+
+  if(sessionStorage.getItem('kiosk_unlocked') === 'true'){
+    unlockKiosk();
+  }
+
+  document.getElementById('pin-keypad').addEventListener('click', (e) => {
+    const btn = e.target.closest('.pin-key');
+    if(!btn) return;
+    if(btn.id === 'pin-clear'){
+      pinEntry = "";
+      pinErrorEl.textContent = "";
+      renderPinDots();
+      return;
+    }
+    if(btn.id === 'pin-back'){
+      pinEntry = pinEntry.slice(0, -1);
+      renderPinDots();
+      return;
+    }
+    if(pinEntry.length >= 4) return;
+    pinEntry += btn.dataset.num;
+    renderPinDots();
+    if(pinEntry.length === 4){
+      if(pinEntry === STORE_PIN){
+        unlockKiosk();
+      } else {
+        pinErrorEl.textContent = "Incorrect PIN — try again";
+        setTimeout(() => { pinEntry = ""; renderPinDots(); }, 500);
+      }
+    }
+  });
+
   // ====== PASTE YOUR FIREBASE CONFIG HERE ======
   const firebaseConfig = {
-  apiKey: "AIzaSyDwT2SHKfLrFXLBW_ukItUlaXvGdI2p1Gs",
-  authDomain: "studio-threads-timeclock.firebaseapp.com",
-  projectId: "studio-threads-timeclock",
-  storageBucket: "studio-threads-timeclock.firebasestorage.app",
-  messagingSenderId: "616007324094",
-  appId: "1:616007324094:web:d0a8efaff2ac378c7b69ef"
-};
+    apiKey: "YOUR_API_KEY",
+    authDomain: "YOUR_PROJECT.firebaseapp.com",
+    projectId: "YOUR_PROJECT_ID",
+    storageBucket: "YOUR_PROJECT.appspot.com",
+    messagingSenderId: "YOUR_SENDER_ID",
+    appId: "YOUR_APP_ID"
+  };
   // ==============================================
 
   const app = initializeApp(firebaseConfig);
