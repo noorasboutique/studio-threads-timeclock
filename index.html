@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Staff Clock — Kiosk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#231F1E;
+    --paper:#EFE9E1;
+    --paper-raised:#F8F4EE;
+    --brass:#B08A4E;
+    --brass-dark:#8C6C39;
+    --thread-green:#4C6B4F;
+    --thread-green-bg:#E4EBE1;
+    --off-grey:#8A8480;
+    --off-bg:#E4E0DA;
+    --danger:#A6483C;
+    --radius:14px;
+    --shadow: 0 1px 0 rgba(35,31,30,0.06), 0 8px 20px rgba(35,31,30,0.08);
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0; padding:0; height:100%;
+    background:var(--ink);
+    color:var(--ink);
+    font-family:'Fraunces', serif;
+    -webkit-tap-highlight-color: transparent;
+    overflow:hidden;
+  }
+  body{
+    background:
+      radial-gradient(circle at 15% 10%, rgba(176,138,78,0.10), transparent 40%),
+      var(--ink);
+    display:flex; flex-direction:column; height:100vh;
+  }
+
+  /* Header — styled like a woven store label */
+  header{
+    flex:0 0 auto;
+    padding:22px 32px 18px;
+    display:flex; align-items:center; justify-content:space-between;
+    border-bottom:1px solid rgba(239,233,225,0.12);
+  }
+  .brand{
+    display:flex; align-items:baseline; gap:12px;
+  }
+  .brand .mark{
+    width:10px;height:10px;border-radius:50%;
+    background:var(--brass);
+    box-shadow:0 0 0 3px rgba(176,138,78,0.18);
+  }
+  .brand h1{
+    color:var(--paper);
+    font-size:22px; font-weight:600; letter-spacing:0.02em;
+    margin:0;
+  }
+  .brand .sub{
+    color:rgba(239,233,225,0.45);
+    font-family:'Space Mono', monospace;
+    font-size:11px; letter-spacing:0.12em; text-transform:uppercase;
+    margin-left:6px;
+  }
+  #clock{
+    color:var(--paper);
+    font-family:'Space Mono', monospace;
+    font-size:14px;
+    letter-spacing:0.04em;
+    text-align:right;
+    opacity:0.75;
+  }
+  #clock .day{ display:block; font-size:11px; opacity:0.6; text-transform:uppercase; letter-spacing:0.14em; margin-top:2px;}
+
+  /* Body */
+  main{
+    flex:1 1 auto;
+    overflow-y:auto;
+    padding:28px 32px 40px;
+  }
+  #grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fill, minmax(180px, 1fr));
+    gap:16px;
+    max-width:1100px;
+    margin:0 auto;
+  }
+
+  /* Employee tag-card */
+  .card{
+    background:var(--paper-raised);
+    border-radius:var(--radius);
+    padding:20px 18px 16px;
+    cursor:pointer;
+    box-shadow:var(--shadow);
+    position:relative;
+    border:1px solid rgba(35,31,30,0.06);
+    transition:transform .12s ease, box-shadow .12s ease;
+    user-select:none;
+  }
+  .card:active{ transform:scale(0.97); }
+  .card::before{
+    /* punch hole, like a garment hang tag */
+    content:"";
+    position:absolute; top:14px; right:14px;
+    width:9px; height:9px; border-radius:50%;
+    background:var(--ink);
+    opacity:0.08;
+  }
+  .card .name{
+    font-size:19px; font-weight:600; line-height:1.15;
+    margin:0 0 10px; padding-right:18px;
+    color:var(--ink);
+  }
+  .badge{
+    display:inline-flex; align-items:center; gap:6px;
+    font-family:'Space Mono', monospace;
+    font-size:11px; letter-spacing:0.08em; text-transform:uppercase;
+    padding:5px 10px 5px 8px;
+    border-radius:100px;
+  }
+  .badge .dot{ width:6px;height:6px;border-radius:50%; }
+  .badge.working{ background:var(--thread-green-bg); color:var(--thread-green); }
+  .badge.working .dot{ background:var(--thread-green); box-shadow:0 0 0 3px rgba(76,107,79,0.18); }
+  .badge.off{ background:var(--off-bg); color:var(--off-grey); }
+  .badge.off .dot{ background:var(--off-grey); }
+  .since{
+    margin-top:10px;
+    font-family:'Space Mono', monospace;
+    font-size:11px;
+    color:rgba(35,31,30,0.4);
+  }
+
+  .empty-state{
+    grid-column:1/-1;
+    text-align:center;
+    color:rgba(239,233,225,0.5);
+    font-family:'Space Mono', monospace;
+    font-size:13px;
+    padding:60px 20px;
+  }
+
+  /* Footer / admin link */
+  footer{
+    flex:0 0 auto;
+    padding:12px 32px 18px;
+    text-align:center;
+  }
+  footer a{
+    color:rgba(239,233,225,0.3);
+    font-family:'Space Mono', monospace;
+    font-size:11px; letter-spacing:0.08em; text-transform:uppercase;
+    text-decoration:none;
+  }
+  footer a:hover{ color:rgba(239,233,225,0.55); }
+
+  /* Modal / confirm sheet */
+  .overlay{
+    position:fixed; inset:0;
+    background:rgba(20,17,16,0.55);
+    display:flex; align-items:center; justify-content:center;
+    opacity:0; pointer-events:none;
+    transition:opacity .18s ease;
+    z-index:50;
+    padding:20px;
+  }
+  .overlay.show{ opacity:1; pointer-events:auto; }
+  .sheet{
+    background:var(--paper-raised);
+    border-radius:20px;
+    padding:32px 30px 26px;
+    width:100%; max-width:360px;
+    text-align:center;
+    transform:translateY(10px) scale(0.98);
+    transition:transform .18s ease;
+    box-shadow:0 20px 60px rgba(0,0,0,0.35);
+  }
+  .overlay.show .sheet{ transform:translateY(0) scale(1); }
+  .sheet .who{ font-size:24px; font-weight:700; margin:0 0 4px; }
+  .sheet .status-line{
+    font-family:'Space Mono', monospace;
+    font-size:12px; color:rgba(35,31,30,0.5);
+    margin-bottom:22px;
+  }
+  .sheet .duration{
+    font-family:'Space Mono', monospace;
+    font-size:28px; font-weight:700;
+    color:var(--brass-dark);
+    margin-bottom:22px;
+  }
+  .btn{
+    width:100%;
+    padding:16px;
+    border:none; border-radius:12px;
+    font-family:'Fraunces', serif;
+    font-size:17px; font-weight:600;
+    cursor:pointer;
+    margin-bottom:10px;
+    transition:opacity .1s ease, transform .1s ease;
+  }
+  .btn:active{ transform:scale(0.98); }
+  .btn-in{ background:var(--thread-green); color:var(--paper); }
+  .btn-out{ background:var(--danger); color:var(--paper); }
+  .btn-cancel{ background:transparent; color:rgba(35,31,30,0.45); font-size:14px; padding:10px; margin-bottom:0; }
+
+  /* Confirmation toast */
+  .toast{
+    position:fixed; left:50%; bottom:40px; transform:translate(-50%, 20px);
+    background:var(--paper-raised);
+    color:var(--ink);
+    padding:16px 26px;
+    border-radius:100px;
+    font-family:'Space Mono', monospace;
+    font-size:13px;
+    font-weight:700;
+    letter-spacing:0.03em;
+    box-shadow:0 12px 30px rgba(0,0,0,0.3);
+    opacity:0; pointer-events:none;
+    transition:opacity .2s ease, transform .2s ease;
+    z-index:60;
+    display:flex; align-items:center; gap:10px;
+  }
+  .toast.show{ opacity:1; transform:translate(-50%, 0); }
+  .toast .tdot{ width:8px;height:8px;border-radius:50%; background:var(--thread-green); }
+  .toast.out .tdot{ background:var(--danger); }
+
+  ::-webkit-scrollbar{ width:8px; }
+  ::-webkit-scrollbar-thumb{ background:rgba(239,233,225,0.15); border-radius:10px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="mark"></div>
+    <h1>Studio Threads</h1>
+    <span class="sub">Staff Clock</span>
+  </div>
+  <div id="clock">
+    <span class="day" id="day-label">—</span>
+    <span id="time-label">--:--:--</span>
+  </div>
+</header>
+
+<main>
+  <div id="grid">
+    <div class="empty-state">Loading staff…</div>
+  </div>
+</main>
+
+<footer>
+  <a href="admin.html">Admin →</a>
+</footer>
+
+<div class="overlay" id="overlay">
+  <div class="sheet">
+    <p class="who" id="sheet-name">—</p>
+    <p class="status-line" id="sheet-status">—</p>
+    <p class="duration" id="sheet-duration" style="display:none;">00:00:00</p>
+    <button class="btn btn-in" id="btn-in" style="display:none;">Clock In</button>
+    <button class="btn btn-out" id="btn-out" style="display:none;">Clock Out</button>
+    <button class="btn btn-cancel" id="btn-cancel">Cancel</button>
+  </div>
+</div>
+
+<div class="toast" id="toast">
+  <span class="tdot"></span>
+  <span id="toast-text">Clocked in</span>
+</div>
+
+<!-- Firebase -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import {
+    getFirestore, collection, onSnapshot, doc, addDoc, updateDoc,
+    query, where, orderBy, getDocs, serverTimestamp, Timestamp
+  } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+  // ====== PASTE YOUR FIREBASE CONFIG HERE ======
+  const firebaseConfig = {
+  apiKey: "AIzaSyDwT2SHKfLrFXLBW_ukItUlaXvGdI2p1Gs",
+  authDomain: "studio-threads-timeclock.firebaseapp.com",
+  projectId: "studio-threads-timeclock",
+  storageBucket: "studio-threads-timeclock.firebasestorage.app",
+  messagingSenderId: "616007324094",
+  appId: "1:616007324094:web:d0a8efaff2ac378c7b69ef"
+};
+  // ==============================================
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+
+  const grid = document.getElementById('grid');
+  const overlay = document.getElementById('overlay');
+  const sheetName = document.getElementById('sheet-name');
+  const sheetStatus = document.getElementById('sheet-status');
+  const sheetDuration = document.getElementById('sheet-duration');
+  const btnIn = document.getElementById('btn-in');
+  const btnOut = document.getElementById('btn-out');
+  const btnCancel = document.getElementById('btn-cancel');
+  const toast = document.getElementById('toast');
+  const toastText = document.getElementById('toast-text');
+
+  let employees = [];
+  let activeEmployee = null;
+  let durationTimer = null;
+
+  // Live clock
+  function tickClock(){
+    const now = new Date();
+    document.getElementById('day-label').textContent =
+      now.toLocaleDateString(undefined, { weekday:'long', month:'short', day:'numeric' });
+    document.getElementById('time-label').textContent =
+      now.toLocaleTimeString(undefined, { hour:'2-digit', minute:'2-digit', second:'2-digit' });
+  }
+  tickClock();
+  setInterval(tickClock, 1000);
+
+  function fmtDuration(ms){
+    const totalSec = Math.max(0, Math.floor(ms/1000));
+    const h = String(Math.floor(totalSec/3600)).padStart(2,'0');
+    const m = String(Math.floor((totalSec%3600)/60)).padStart(2,'0');
+    const s = String(totalSec%60).padStart(2,'0');
+    return `${h}:${m}:${s}`;
+  }
+
+  function renderGrid(){
+    if(employees.length === 0){
+      grid.innerHTML = `<div class="empty-state">No staff added yet.<br>Add employees from the Admin panel.</div>`;
+      return;
+    }
+    grid.innerHTML = employees.map(emp => {
+      const working = emp.status === 'IN';
+      return `
+        <div class="card" data-id="${emp.id}">
+          <p class="name">${escapeHtml(emp.name)}</p>
+          <span class="badge ${working ? 'working' : 'off'}">
+            <span class="dot"></span>${working ? 'Working' : 'Off Clock'}
+          </span>
+          ${working && emp.currentClockIn ? `<div class="since">since ${formatTime(emp.currentClockIn)}</div>` : ''}
+        </div>`;
+    }).join('');
+
+    grid.querySelectorAll('.card').forEach(card => {
+      card.addEventListener('click', () => openSheet(card.dataset.id));
+    });
+  }
+
+  function escapeHtml(str){
+    const d = document.createElement('div');
+    d.textContent = str;
+    return d.innerHTML;
+  }
+
+  function formatTime(ts){
+    if(!ts) return '';
+    const date = ts.toDate ? ts.toDate() : new Date(ts);
+    return date.toLocaleTimeString(undefined, { hour:'2-digit', minute:'2-digit' });
+  }
+
+  // Listen to employees collection in real time
+  let snapshotRunId = 0;
+  onSnapshot(collection(db, 'employees'), async (snap) => {
+    const runId = ++snapshotRunId;
+    const list = [];
+    for(const d of snap.docs){
+      const data = d.data();
+      const emp = { id: d.id, ...data };
+      if(data.status === 'IN'){
+        // find their open shift to show "since" time
+        const q = query(
+          collection(db, 'time_logs'),
+          where('employee_id', '==', d.id),
+          where('clock_out', '==', null),
+          orderBy('clock_in', 'desc')
+        );
+        const openSnap = await getDocs(q);
+        if(runId !== snapshotRunId) return; // a newer snapshot has already started; discard this stale run
+        if(!openSnap.empty){
+          emp.currentClockIn = openSnap.docs[0].data().clock_in;
+          emp.openLogId = openSnap.docs[0].id;
+        }
+      }
+      list.push(emp);
+    }
+    if(runId !== snapshotRunId) return; // discard if a newer run finished first
+    list.sort((a,b) => a.name.localeCompare(b.name));
+    employees = list;
+    renderGrid();
+  });
+
+  function openSheet(empId){
+    const emp = employees.find(e => e.id === empId);
+    if(!emp) return;
+    activeEmployee = emp;
+    sheetName.textContent = emp.name;
+
+    if(emp.status === 'IN'){
+      sheetStatus.textContent = `Working since ${formatTime(emp.currentClockIn)}`;
+      sheetDuration.style.display = 'block';
+      btnIn.style.display = 'none';
+      btnOut.style.display = 'block';
+
+      const start = emp.currentClockIn?.toDate ? emp.currentClockIn.toDate() : new Date();
+      sheetDuration.textContent = fmtDuration(Date.now() - start.getTime());
+      durationTimer = setInterval(() => {
+        sheetDuration.textContent = fmtDuration(Date.now() - start.getTime());
+      }, 1000);
+    } else {
+      sheetStatus.textContent = 'Currently off clock';
+      sheetDuration.style.display = 'none';
+      btnIn.style.display = 'block';
+      btnOut.style.display = 'none';
+    }
+    overlay.classList.add('show');
+  }
+
+  function closeSheet(){
+    overlay.classList.remove('show');
+    if(durationTimer){ clearInterval(durationTimer); durationTimer = null; }
+    activeEmployee = null;
+  }
+
+  btnCancel.addEventListener('click', closeSheet);
+  overlay.addEventListener('click', (e) => { if(e.target === overlay) closeSheet(); });
+
+  btnIn.addEventListener('click', async () => {
+    if(!activeEmployee) return;
+    btnIn.disabled = true;
+    try{
+      await addDoc(collection(db, 'time_logs'), {
+        employee_id: activeEmployee.id,
+        clock_in: serverTimestamp(),
+        clock_out: null,
+        status: 'unpaid',
+        flagged_timeout: false,
+        payout_id: null
+      });
+      await updateDoc(doc(db, 'employees', activeEmployee.id), { status: 'IN' });
+      showToast(`${activeEmployee.name} clocked in`, false);
+    } catch(err){
+      console.error(err);
+      showToast('Error — try again', true);
+    }
+    btnIn.disabled = false;
+    closeSheet();
+  });
+
+  btnOut.addEventListener('click', async () => {
+    if(!activeEmployee || !activeEmployee.openLogId) return;
+    btnOut.disabled = true;
+    try{
+      await updateDoc(doc(db, 'time_logs', activeEmployee.openLogId), {
+        clock_out: serverTimestamp()
+      });
+      await updateDoc(doc(db, 'employees', activeEmployee.id), { status: 'OUT' });
+      showToast(`${activeEmployee.name} clocked out`, true);
+    } catch(err){
+      console.error(err);
+      showToast('Error — try again', true);
+    }
+    btnOut.disabled = false;
+    closeSheet();
+  });
+
+  function showToast(msg, isOut){
+    toastText.textContent = msg;
+    toast.classList.toggle('out', !!isOut);
+    toast.classList.add('show');
+    setTimeout(() => toast.classList.remove('show'), 3000);
+  }
+</script>
+</body>
+</html>

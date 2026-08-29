@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin — Studio Threads</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#231F1E;
+    --paper:#EFE9E1;
+    --paper-raised:#F8F4EE;
+    --brass:#B08A4E;
+    --brass-dark:#8C6C39;
+    --thread-green:#4C6B4F;
+    --thread-green-bg:#E4EBE1;
+    --off-grey:#8A8480;
+    --off-bg:#E4E0DA;
+    --danger:#A6483C;
+    --danger-bg:#F3E4E1;
+    --radius:14px;
+    --shadow: 0 1px 0 rgba(35,31,30,0.06), 0 8px 20px rgba(35,31,30,0.08);
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:var(--paper); color:var(--ink);
+    font-family:'Fraunces', serif;
+    min-height:100vh;
+  }
+  a{color:inherit;}
+
+  /* ===== Login screen ===== */
+  #login-screen{
+    min-height:100vh; display:flex; align-items:center; justify-content:center;
+    background:var(--ink);
+    padding:20px;
+  }
+  .login-card{
+    background:var(--paper-raised); border-radius:20px;
+    padding:36px 32px; width:100%; max-width:340px;
+    box-shadow:0 20px 60px rgba(0,0,0,0.4);
+  }
+  .login-card h1{ font-size:22px; margin:0 0 4px; }
+  .login-card .sub{
+    font-family:'Space Mono', monospace; font-size:11px; letter-spacing:0.1em;
+    text-transform:uppercase; color:rgba(35,31,30,0.45); margin-bottom:24px; display:block;
+  }
+  input[type=email], input[type=password], input[type=text], input[type=number]{
+    width:100%; padding:13px 14px; border-radius:10px;
+    border:1px solid rgba(35,31,30,0.15); background:#fff;
+    font-family:'Space Mono', monospace; font-size:14px;
+    margin-bottom:12px; color:var(--ink);
+  }
+  input:focus{ outline:2px solid var(--brass); outline-offset:1px; }
+  .btn{
+    width:100%; padding:14px; border:none; border-radius:10px;
+    font-family:'Fraunces', serif; font-size:16px; font-weight:600;
+    cursor:pointer; background:var(--ink); color:var(--paper);
+    transition:opacity .1s;
+  }
+  .btn:active{ opacity:0.8; }
+  .btn-secondary{ background:transparent; color:var(--ink); border:1px solid rgba(35,31,30,0.2); }
+  .btn-danger{ background:var(--danger); color:#fff; }
+  .btn-small{ width:auto; padding:9px 16px; font-size:13px; }
+  #login-error{
+    color:var(--danger); font-family:'Space Mono', monospace; font-size:12px;
+    margin-top:8px; display:none;
+  }
+
+  /* ===== App shell ===== */
+  #app{ display:none; }
+  header{
+    background:var(--ink); color:var(--paper);
+    padding:20px 28px; display:flex; align-items:center; justify-content:space-between;
+    position:sticky; top:0; z-index:10;
+  }
+  header .brand{ display:flex; align-items:baseline; gap:10px; }
+  header .mark{ width:9px;height:9px;border-radius:50%; background:var(--brass); }
+  header h1{ font-size:19px; margin:0; font-weight:600; }
+  header .sub{ font-family:'Space Mono', monospace; font-size:11px; opacity:0.5; text-transform:uppercase; letter-spacing:0.1em; }
+  header nav{ display:flex; gap:6px; align-items:center; }
+  header nav a{
+    font-family:'Space Mono', monospace; font-size:12px; text-transform:uppercase; letter-spacing:0.06em;
+    padding:8px 12px; border-radius:8px; text-decoration:none; color:rgba(239,233,225,0.6);
+  }
+  header nav a.active, header nav a:hover{ background:rgba(239,233,225,0.1); color:var(--paper); }
+  #logout-btn{
+    font-family:'Space Mono', monospace; font-size:11px; text-transform:uppercase;
+    background:none; border:1px solid rgba(239,233,225,0.25); color:rgba(239,233,225,0.7);
+    padding:8px 12px; border-radius:8px; cursor:pointer; margin-left:8px;
+  }
+
+  main{ max-width:1000px; margin:0 auto; padding:28px 24px 60px; }
+  .view{ display:none; }
+  .view.active{ display:block; }
+
+  .section-title{ font-size:20px; font-weight:600; margin:0 0 4px; }
+  .section-desc{ font-family:'Space Mono', monospace; font-size:12px; color:rgba(35,31,30,0.5); margin-bottom:20px; }
+
+  .card-panel{
+    background:var(--paper-raised); border-radius:var(--radius);
+    padding:22px; box-shadow:var(--shadow); margin-bottom:18px;
+    border:1px solid rgba(35,31,30,0.06);
+  }
+
+  /* Employee list / payroll rows */
+  .emp-row{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:14px 4px; border-bottom:1px solid rgba(35,31,30,0.08);
+    gap:12px; flex-wrap:wrap;
+  }
+  .emp-row:last-child{ border-bottom:none; }
+  .emp-info .name{ font-weight:600; font-size:16px; }
+  .emp-info .rate{ font-family:'Space Mono', monospace; font-size:12px; color:rgba(35,31,30,0.5); }
+  .badge{
+    font-family:'Space Mono', monospace; font-size:11px; letter-spacing:0.06em; text-transform:uppercase;
+    padding:4px 10px; border-radius:100px; display:inline-flex; align-items:center; gap:6px;
+  }
+  .badge.working{ background:var(--thread-green-bg); color:var(--thread-green); }
+  .badge.off{ background:var(--off-bg); color:var(--off-grey); }
+  .badge .dot{ width:6px;height:6px;border-radius:50%; background:currentColor; }
+
+  .payroll-amount{
+    font-family:'Space Mono', monospace; font-weight:700; font-size:18px; color:var(--brass-dark);
+  }
+  .row-actions{ display:flex; gap:8px; }
+  .icon-btn{
+    font-family:'Space Mono', monospace; font-size:12px;
+    background:none; border:1px solid rgba(35,31,30,0.18); border-radius:8px;
+    padding:7px 12px; cursor:pointer; color:var(--ink);
+  }
+  .icon-btn:hover{ background:rgba(35,31,30,0.05); }
+
+  /* Add employee form */
+  .form-row{ display:flex; gap:10px; flex-wrap:wrap; }
+  .form-row input{ flex:1; min-width:140px; }
+
+  /* Logs table */
+  table{ width:100%; border-collapse:collapse; font-family:'Space Mono', monospace; font-size:12.5px; }
+  th{ text-align:left; padding:10px 8px; color:rgba(35,31,30,0.45); text-transform:uppercase; letter-spacing:0.06em; font-size:10.5px; border-bottom:1px solid rgba(35,31,30,0.15); }
+  td{ padding:10px 8px; border-bottom:1px solid rgba(35,31,30,0.07); vertical-align:middle; }
+  tr.flagged td{ background:var(--danger-bg); }
+  .flag-tag{
+    background:var(--danger); color:#fff; font-size:10px; padding:2px 7px; border-radius:6px;
+    text-transform:uppercase; letter-spacing:0.05em; margin-left:6px;
+  }
+  td input{ margin:0; padding:8px; font-size:12px; }
+
+  .empty{ font-family:'Space Mono', monospace; font-size:12px; color:rgba(35,31,30,0.4); padding:20px 4px; text-align:center; }
+
+  /* Modal (shared) */
+  .overlay{
+    position:fixed; inset:0; background:rgba(20,17,16,0.55);
+    display:flex; align-items:center; justify-content:center; padding:20px;
+    opacity:0; pointer-events:none; transition:opacity .15s; z-index:100;
+  }
+  .overlay.show{ opacity:1; pointer-events:auto; }
+  .modal{
+    background:var(--paper-raised); border-radius:18px; padding:26px; width:100%; max-width:400px;
+    box-shadow:0 20px 60px rgba(0,0,0,0.35);
+  }
+  .modal h3{ margin:0 0 14px; font-size:18px; }
+  .modal-actions{ display:flex; gap:10px; margin-top:16px; }
+  .modal-actions .btn{ margin:0; }
+  label{ font-family:'Space Mono', monospace; font-size:11px; text-transform:uppercase; letter-spacing:0.06em; color:rgba(35,31,30,0.5); display:block; margin-bottom:6px; }
+</style>
+</head>
+<body>
+
+<!-- ========= LOGIN ========= -->
+<div id="login-screen">
+  <div class="login-card">
+    <h1>Studio Threads</h1>
+    <span class="sub">Admin Login</span>
+    <input type="email" id="login-email" placeholder="Email" autocomplete="username">
+    <input type="password" id="login-password" placeholder="Password" autocomplete="current-password">
+    <button class="btn" id="login-btn">Log In</button>
+    <p id="login-error">Incorrect email or password.</p>
+  </div>
+</div>
+
+<!-- ========= APP ========= -->
+<div id="app">
+  <header>
+    <div class="brand">
+      <div class="mark"></div>
+      <div>
+        <h1>Studio Threads</h1>
+        <span class="sub">Admin Dashboard</span>
+      </div>
+    </div>
+    <nav>
+      <a href="#" data-view="payroll" class="active">Payroll</a>
+      <a href="#" data-view="staff">Staff</a>
+      <a href="#" data-view="logs">Logs</a>
+      <a href="index.html" target="_blank" style="opacity:0.5;">Kiosk ↗</a>
+      <button id="logout-btn">Log Out</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- PAYROLL VIEW -->
+    <div class="view active" id="view-payroll">
+      <p class="section-title">Unpaid Payroll</p>
+      <p class="section-desc">Totals for all unpaid, clocked-out shifts per employee.</p>
+      <div class="card-panel" id="payroll-list">
+        <div class="empty">Loading…</div>
+      </div>
+    </div>
+
+    <!-- STAFF VIEW -->
+    <div class="view" id="view-staff">
+      <p class="section-title">Staff & Wages</p>
+      <p class="section-desc">Add employees and set their hourly pay rate.</p>
+
+      <div class="card-panel">
+        <div class="form-row">
+          <input type="text" id="new-emp-name" placeholder="Employee name">
+          <input type="number" id="new-emp-rate" placeholder="Hourly rate (LKR)" step="0.01" min="0">
+          <button class="btn btn-small" id="add-emp-btn" style="max-width:140px;">Add Staff</button>
+        </div>
+      </div>
+
+      <div class="card-panel" id="staff-list">
+        <div class="empty">Loading…</div>
+      </div>
+    </div>
+
+    <!-- LOGS VIEW -->
+    <div class="view" id="view-logs">
+      <p class="section-title">Shift Logs</p>
+      <p class="section-desc">All clock-ins and clock-outs. Rows in red have been open unusually long — fix before running payroll.</p>
+      <div class="card-panel" style="overflow-x:auto;">
+        <table id="logs-table">
+          <thead>
+            <tr><th>Employee</th><th>Clock In</th><th>Clock Out</th><th>Status</th><th></th></tr>
+          </thead>
+          <tbody id="logs-body">
+            <tr><td colspan="5" class="empty">Loading…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Edit log modal -->
+<div class="overlay" id="edit-overlay">
+  <div class="modal">
+    <h3>Edit Shift</h3>
+    <label>Clock In</label>
+    <input type="text" id="edit-in" placeholder="YYYY-MM-DDTHH:MM">
+    <label>Clock Out (leave blank if still working)</label>
+    <input type="text" id="edit-out" placeholder="YYYY-MM-DDTHH:MM">
+    <div class="modal-actions">
+      <button class="btn btn-secondary" id="edit-cancel">Cancel</button>
+      <button class="btn" id="edit-save">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Mark as paid confirm modal -->
+<div class="overlay" id="paid-overlay">
+  <div class="modal">
+    <h3 id="paid-title">Mark as Paid?</h3>
+    <p class="section-desc" id="paid-desc" style="margin-bottom:0;">This locks all unpaid shifts for this employee and resets their balance to zero.</p>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" id="paid-cancel">Cancel</button>
+      <button class="btn btn-danger" id="paid-confirm">Mark as Paid</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import {
+    getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut
+  } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+  import {
+    getFirestore, collection, onSnapshot, doc, addDoc, updateDoc, deleteDoc,
+    query, where, orderBy, getDocs, writeBatch, serverTimestamp, Timestamp
+  } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+  // ====== PASTE YOUR FIREBASE CONFIG HERE (same as index.html) ======
+  const firebaseConfig = {
+  apiKey: "AIzaSyDwT2SHKfLrFXLBW_ukItUlaXvGdI2p1Gs",
+  authDomain: "studio-threads-timeclock.firebaseapp.com",
+  projectId: "studio-threads-timeclock",
+  storageBucket: "studio-threads-timeclock.firebasestorage.app",
+  messagingSenderId: "616007324094",
+  appId: "1:616007324094:web:d0a8efaff2ac378c7b69ef"
+};
+  // ====================================================================
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+
+  const FLAG_HOURS = 13; // auto-flag shifts open longer than this
+
+  // ---------- AUTH ----------
+  const loginScreen = document.getElementById('login-screen');
+  const appEl = document.getElementById('app');
+  const loginBtn = document.getElementById('login-btn');
+  const loginError = document.getElementById('login-error');
+
+  loginBtn.addEventListener('click', async () => {
+    const email = document.getElementById('login-email').value.trim();
+    const password = document.getElementById('login-password').value;
+    loginError.style.display = 'none';
+    try{
+      await signInWithEmailAndPassword(auth, email, password);
+    } catch(err){
+      loginError.style.display = 'block';
+    }
+  });
+
+  document.getElementById('logout-btn').addEventListener('click', () => signOut(auth));
+
+  onAuthStateChanged(auth, (user) => {
+    if(user){
+      loginScreen.style.display = 'none';
+      appEl.style.display = 'block';
+      initData();
+    } else {
+      loginScreen.style.display = 'flex';
+      appEl.style.display = 'none';
+    }
+  });
+
+  // ---------- NAV ----------
+  document.querySelectorAll('header nav a[data-view]').forEach(link => {
+    link.addEventListener('click', (e) => {
+      e.preventDefault();
+      document.querySelectorAll('header nav a[data-view]').forEach(a => a.classList.remove('active'));
+      link.classList.add('active');
+      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+      document.getElementById('view-' + link.dataset.view).classList.add('active');
+    });
+  });
+
+  // ---------- STATE ----------
+  let employees = [];
+  let logs = [];
+  let dataInitialized = false;
+
+  function initData(){
+    if(dataInitialized) return;
+    dataInitialized = true;
+
+    onSnapshot(collection(db, 'employees'), (snap) => {
+      employees = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+        .sort((a,b) => a.name.localeCompare(b.name));
+      renderStaff();
+      renderPayroll();
+    });
+
+    onSnapshot(query(collection(db, 'time_logs'), orderBy('clock_in', 'desc')), (snap) => {
+      logs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      renderLogs();
+      renderPayroll();
+    });
+  }
+
+  function fmtDT(ts){
+    if(!ts) return '—';
+    const date = ts.toDate ? ts.toDate() : new Date(ts);
+    return date.toLocaleString(undefined, { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' });
+  }
+
+  function toLocalInputValue(ts){
+    if(!ts) return '';
+    const date = ts.toDate ? ts.toDate() : new Date(ts);
+    const pad = n => String(n).padStart(2,'0');
+    return `${date.getFullYear()}-${pad(date.getMonth()+1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  }
+
+  function hoursBetween(inTs, outTs){
+    if(!inTs) return 0;
+    const start = inTs.toDate ? inTs.toDate() : new Date(inTs);
+    const end = outTs ? (outTs.toDate ? outTs.toDate() : new Date(outTs)) : new Date();
+    return Math.max(0, (end - start) / 3600000);
+  }
+
+  // ---------- STAFF VIEW ----------
+  function renderStaff(){
+    const list = document.getElementById('staff-list');
+    if(employees.length === 0){
+      list.innerHTML = `<div class="empty">No staff yet — add your first employee above.</div>`;
+      return;
+    }
+    list.innerHTML = employees.map(emp => `
+      <div class="emp-row">
+        <div class="emp-info">
+          <div class="name">${escapeHtml(emp.name)}</div>
+          <div class="rate">LKR ${Number(emp.hourly_rate || 0).toFixed(2)} / hr</div>
+        </div>
+        <span class="badge ${emp.status === 'IN' ? 'working' : 'off'}">
+          <span class="dot"></span>${emp.status === 'IN' ? 'Working' : 'Off Clock'}
+        </span>
+        <div class="row-actions">
+          <button class="icon-btn" data-action="edit-rate" data-id="${emp.id}">Edit rate</button>
+          <button class="icon-btn" data-action="remove-emp" data-id="${emp.id}">Remove</button>
+        </div>
+      </div>
+    `).join('');
+
+    list.querySelectorAll('[data-action="edit-rate"]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const emp = employees.find(e => e.id === btn.dataset.id);
+        const newRate = prompt(`New hourly rate for ${emp.name} (LKR):`, emp.hourly_rate);
+        if(newRate === null) return;
+        const rate = parseFloat(newRate);
+        if(isNaN(rate) || rate < 0) return alert('Enter a valid number.');
+        await updateDoc(doc(db, 'employees', emp.id), { hourly_rate: rate });
+      });
+    });
+
+    list.querySelectorAll('[data-action="remove-emp"]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const emp = employees.find(e => e.id === btn.dataset.id);
+        if(!confirm(`Remove ${emp.name}? Their past shift history stays on record.`)) return;
+        await deleteDoc(doc(db, 'employees', emp.id));
+      });
+    });
+  }
+
+  document.getElementById('add-emp-btn').addEventListener('click', async () => {
+    const nameInput = document.getElementById('new-emp-name');
+    const rateInput = document.getElementById('new-emp-rate');
+    const name = nameInput.value.trim();
+    const rate = parseFloat(rateInput.value);
+    if(!name) return alert('Enter a name.');
+    if(isNaN(rate) || rate < 0) return alert('Enter a valid hourly rate.');
+    await addDoc(collection(db, 'employees'), {
+      name, hourly_rate: rate, status: 'OUT', created_at: serverTimestamp()
+    });
+    nameInput.value = ''; rateInput.value = '';
+  });
+
+  // ---------- PAYROLL VIEW ----------
+  let payrollTargetEmp = null;
+
+  function renderPayroll(){
+    const list = document.getElementById('payroll-list');
+    if(employees.length === 0){
+      list.innerHTML = `<div class="empty">Add staff to see payroll totals.</div>`;
+      return;
+    }
+    list.innerHTML = employees.map(emp => {
+      const unpaid = logs.filter(l => l.employee_id === emp.id && l.status === 'unpaid' && l.clock_out);
+      const totalHours = unpaid.reduce((sum, l) => sum + hoursBetween(l.clock_in, l.clock_out), 0);
+      const totalAmount = totalHours * (emp.hourly_rate || 0);
+      const openShift = logs.find(l => l.employee_id === emp.id && !l.clock_out);
+      return `
+        <div class="emp-row">
+          <div class="emp-info">
+            <div class="name">${escapeHtml(emp.name)}
+              ${openShift ? '<span style="font-family:\'Space Mono\',monospace; font-size:10px; color:var(--thread-green); margin-left:6px;">● on shift</span>' : ''}
+            </div>
+            <div class="rate">${totalHours.toFixed(2)} unpaid hrs</div>
+          </div>
+          <div class="payroll-amount">LKR ${totalAmount.toFixed(2)}</div>
+          <div class="row-actions">
+            <button class="icon-btn" data-action="mark-paid" data-id="${emp.id}" ${totalAmount <= 0 ? 'disabled style="opacity:0.35;cursor:not-allowed;"' : ''}>Mark as Paid</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    list.querySelectorAll('[data-action="mark-paid"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        payrollTargetEmp = employees.find(e => e.id === btn.dataset.id);
+        const unpaid = logs.filter(l => l.employee_id === payrollTargetEmp.id && l.status === 'unpaid' && l.clock_out);
+        const totalHours = unpaid.reduce((sum, l) => sum + hoursBetween(l.clock_in, l.clock_out), 0);
+        const totalAmount = totalHours * (payrollTargetEmp.hourly_rate || 0);
+        document.getElementById('paid-title').textContent = `Pay ${payrollTargetEmp.name}?`;
+        document.getElementById('paid-desc').textContent =
+          `LKR ${totalAmount.toFixed(2)} for ${totalHours.toFixed(2)} hours across ${unpaid.length} shift${unpaid.length===1?'':'s'}. This locks the shifts and resets their unpaid balance to zero.`;
+        document.getElementById('paid-overlay').classList.add('show');
+      });
+    });
+  }
+
+  document.getElementById('paid-cancel').addEventListener('click', () => {
+    document.getElementById('paid-overlay').classList.remove('show');
+    payrollTargetEmp = null;
+  });
+
+  document.getElementById('paid-confirm').addEventListener('click', async () => {
+    if(!payrollTargetEmp) return;
+    const unpaid = logs.filter(l => l.employee_id === payrollTargetEmp.id && l.status === 'unpaid' && l.clock_out);
+    const totalHours = unpaid.reduce((sum, l) => sum + hoursBetween(l.clock_in, l.clock_out), 0);
+    const totalAmount = totalHours * (payrollTargetEmp.hourly_rate || 0);
+
+    const payoutRef = await addDoc(collection(db, 'payouts'), {
+      employee_id: payrollTargetEmp.id,
+      total_hours: totalHours,
+      total_amount: totalAmount,
+      paid_at: serverTimestamp()
+    });
+
+    const batch = writeBatch(db);
+    unpaid.forEach(l => {
+      batch.update(doc(db, 'time_logs', l.id), { status: 'paid', payout_id: payoutRef.id });
+    });
+    await batch.commit();
+
+    document.getElementById('paid-overlay').classList.remove('show');
+    payrollTargetEmp = null;
+  });
+
+  // ---------- LOGS VIEW ----------
+  let editingLogId = null;
+
+  function renderLogs(){
+    const body = document.getElementById('logs-body');
+    if(logs.length === 0){
+      body.innerHTML = `<tr><td colspan="5" class="empty">No shifts logged yet.</td></tr>`;
+      return;
+    }
+    body.innerHTML = logs.map(l => {
+      const emp = employees.find(e => e.id === l.employee_id);
+      const empName = emp ? emp.name : '(removed staff)';
+      const hoursOpen = hoursBetween(l.clock_in, l.clock_out);
+      const isFlagged = !l.clock_out && hoursOpen >= FLAG_HOURS;
+      return `
+        <tr class="${isFlagged ? 'flagged' : ''}">
+          <td>${escapeHtml(empName)}</td>
+          <td>${fmtDT(l.clock_in)}</td>
+          <td>${l.clock_out ? fmtDT(l.clock_out) : '— still clocked in'} ${isFlagged ? '<span class="flag-tag">Check</span>' : ''}</td>
+          <td>${l.status}</td>
+          <td>
+            <button class="icon-btn" data-action="edit-log" data-id="${l.id}">Edit</button>
+            <button class="icon-btn" data-action="delete-log" data-id="${l.id}" style="color:var(--danger); border-color:var(--danger);">Delete</button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+
+    body.querySelectorAll('[data-action="edit-log"]').forEach(btn => {
+      btn.addEventListener('click', () => openEditModal(btn.dataset.id));
+    });
+
+    body.querySelectorAll('[data-action="delete-log"]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if(!confirm('Delete this shift log permanently? This cannot be undone.')) return;
+        const log = logs.find(l => l.id === btn.dataset.id);
+        await deleteDoc(doc(db, 'time_logs', btn.dataset.id));
+        // If this was the employee's open shift, reset their status
+        if(log && !log.clock_out){
+          const emp = employees.find(e => e.id === log.employee_id);
+          if(emp) await updateDoc(doc(db, 'employees', emp.id), { status: 'OUT' });
+        }
+      });
+    });
+  }
+
+  function openEditModal(logId){
+    const log = logs.find(l => l.id === logId);
+    if(!log) return;
+    editingLogId = logId;
+    document.getElementById('edit-in').value = toLocalInputValue(log.clock_in);
+    document.getElementById('edit-out').value = log.clock_out ? toLocalInputValue(log.clock_out) : '';
+    document.getElementById('edit-overlay').classList.add('show');
+  }
+
+  document.getElementById('edit-cancel').addEventListener('click', () => {
+    document.getElementById('edit-overlay').classList.remove('show');
+    editingLogId = null;
+  });
+
+  document.getElementById('edit-save').addEventListener('click', async () => {
+    if(!editingLogId) return;
+    const inVal = document.getElementById('edit-in').value;
+    const outVal = document.getElementById('edit-out').value;
+    if(!inVal) return alert('Clock-in time is required.');
+
+    const updates = { clock_in: Timestamp.fromDate(new Date(inVal)) };
+    updates.clock_out = outVal ? Timestamp.fromDate(new Date(outVal)) : null;
+
+    await updateDoc(doc(db, 'time_logs', editingLogId), updates);
+
+    // Keep employee status in sync if this was their open shift
+    const log = logs.find(l => l.id === editingLogId);
+    if(log){
+      const emp = employees.find(e => e.id === log.employee_id);
+      if(emp){
+        await updateDoc(doc(db, 'employees', emp.id), { status: updates.clock_out ? 'OUT' : 'IN' });
+      }
+    }
+
+    document.getElementById('edit-overlay').classList.remove('show');
+    editingLogId = null;
+  });
+
+  function escapeHtml(str){
+    const d = document.createElement('div');
+    d.textContent = str || '';
+    return d.innerHTML;
+  }
+</script>
+</body>
+</html>
