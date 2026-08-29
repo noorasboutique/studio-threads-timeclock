@@ -202,8 +202,12 @@
   <main>
     <!-- PAYROLL VIEW -->
     <div class="view active" id="view-payroll">
-      <p class="section-title">Unpaid Payroll</p>
-      <p class="section-desc">Totals for all unpaid, clocked-out shifts per employee.</p>
+      <p class="section-title">Payroll</p>
+      <p class="section-desc">Totals for unpaid, clocked-out shifts in the selected month.</p>
+      <div style="margin-bottom:16px;">
+        <label style="margin-bottom:6px;">Pay period</label>
+        <select id="period-select" style="width:220px; padding:11px 12px; border-radius:10px; border:1px solid rgba(35,31,30,0.15); background:#fff; font-family:'Space Mono', monospace; font-size:13px; color:var(--ink);"></select>
+      </div>
       <div class="card-panel" id="payroll-list">
         <div class="empty">Loading…</div>
       </div>
@@ -284,13 +288,13 @@
 
   // ====== PASTE YOUR FIREBASE CONFIG HERE (same as index.html) ======
   const firebaseConfig = {
-  apiKey: "AIzaSyDwT2SHKfLrFXLBW_ukItUlaXvGdI2p1Gs",
-  authDomain: "studio-threads-timeclock.firebaseapp.com",
-  projectId: "studio-threads-timeclock",
-  storageBucket: "studio-threads-timeclock.firebasestorage.app",
-  messagingSenderId: "616007324094",
-  appId: "1:616007324094:web:d0a8efaff2ac378c7b69ef"
-};
+    apiKey: "YOUR_API_KEY",
+    authDomain: "YOUR_PROJECT.firebaseapp.com",
+    projectId: "YOUR_PROJECT_ID",
+    storageBucket: "YOUR_PROJECT.appspot.com",
+    messagingSenderId: "YOUR_SENDER_ID",
+    appId: "YOUR_APP_ID"
+  };
   // ====================================================================
 
   const app = initializeApp(firebaseConfig);
@@ -361,6 +365,30 @@
       renderLogs();
       renderPayroll();
     });
+
+    cleanupOldPaidLogs();
+  }
+
+  // Deletes PAID shift logs older than 90 days to keep the Logs view light.
+  // Runs once each time the admin dashboard is opened — unpaid logs are
+  // never touched regardless of age, so nothing owed is ever lost.
+  async function cleanupOldPaidLogs(){
+    try{
+      const cutoff = Timestamp.fromDate(new Date(Date.now() - 90*24*60*60*1000));
+      const q = query(
+        collection(db, 'time_logs'),
+        where('status', '==', 'paid'),
+        where('clock_in', '<', cutoff)
+      );
+      const snap = await getDocs(q);
+      if(snap.empty) return;
+      const batch = writeBatch(db);
+      snap.docs.slice(0, 450).forEach(d => batch.delete(doc(db, 'time_logs', d.id)));
+      await batch.commit();
+      console.log(`Cleaned up ${Math.min(snap.docs.length, 450)} old paid log(s).`);
+    } catch(err){
+      console.log('Cleanup skipped:', err);
+    }
   }
 
   function fmtDT(ts){
@@ -381,6 +409,16 @@
     const start = inTs.toDate ? inTs.toDate() : new Date(inTs);
     const end = outTs ? (outTs.toDate ? outTs.toDate() : new Date(outTs)) : new Date();
     return Math.max(0, (end - start) / 3600000);
+  }
+
+  function monthKey(ts){
+    const date = ts.toDate ? ts.toDate() : new Date(ts);
+    return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}`;
+  }
+
+  function monthLabel(key){
+    const [y, m] = key.split('-').map(Number);
+    return new Date(y, m-1, 1).toLocaleDateString(undefined, { month:'long', year:'numeric' });
   }
 
   // ---------- STAFF VIEW ----------
@@ -441,15 +479,51 @@
 
   // ---------- PAYROLL VIEW ----------
   let payrollTargetEmp = null;
+  let selectedPeriod = 'all';
+  const periodSelect = document.getElementById('period-select');
+
+  function populatePeriodDropdown(){
+    const keys = new Set();
+    logs.forEach(l => { if(l.clock_in) keys.add(monthKey(l.clock_in)); });
+    const sorted = Array.from(keys).sort().reverse();
+    const currentKey = monthKey(Timestamp.now());
+    if(!sorted.includes(currentKey)) sorted.unshift(currentKey);
+
+    const prevValue = periodSelect.value || currentKey;
+    periodSelect.innerHTML =
+      `<option value="all">All unpaid (any month)</option>` +
+      sorted.map(k => `<option value="${k}">${monthLabel(k)}</option>`).join('');
+
+    if([...periodSelect.options].some(o => o.value === prevValue)){
+      periodSelect.value = prevValue;
+    } else {
+      periodSelect.value = currentKey;
+    }
+    selectedPeriod = periodSelect.value;
+  }
+
+  periodSelect.addEventListener('change', () => {
+    selectedPeriod = periodSelect.value;
+    renderPayroll();
+  });
+
+  function unpaidLogsFor(empId){
+    return logs.filter(l => {
+      if(l.employee_id !== empId || l.status !== 'unpaid' || !l.clock_out) return false;
+      if(selectedPeriod === 'all') return true;
+      return monthKey(l.clock_in) === selectedPeriod;
+    });
+  }
 
   function renderPayroll(){
+    populatePeriodDropdown();
     const list = document.getElementById('payroll-list');
     if(employees.length === 0){
       list.innerHTML = `<div class="empty">Add staff to see payroll totals.</div>`;
       return;
     }
     list.innerHTML = employees.map(emp => {
-      const unpaid = logs.filter(l => l.employee_id === emp.id && l.status === 'unpaid' && l.clock_out);
+      const unpaid = unpaidLogsFor(emp.id);
       const totalHours = unpaid.reduce((sum, l) => sum + hoursBetween(l.clock_in, l.clock_out), 0);
       const totalAmount = totalHours * (emp.hourly_rate || 0);
       const openShift = logs.find(l => l.employee_id === emp.id && !l.clock_out);
@@ -472,12 +546,13 @@
     list.querySelectorAll('[data-action="mark-paid"]').forEach(btn => {
       btn.addEventListener('click', () => {
         payrollTargetEmp = employees.find(e => e.id === btn.dataset.id);
-        const unpaid = logs.filter(l => l.employee_id === payrollTargetEmp.id && l.status === 'unpaid' && l.clock_out);
+        const unpaid = unpaidLogsFor(payrollTargetEmp.id);
         const totalHours = unpaid.reduce((sum, l) => sum + hoursBetween(l.clock_in, l.clock_out), 0);
         const totalAmount = totalHours * (payrollTargetEmp.hourly_rate || 0);
+        const periodText = selectedPeriod === 'all' ? 'all unpaid months' : monthLabel(selectedPeriod);
         document.getElementById('paid-title').textContent = `Pay ${payrollTargetEmp.name}?`;
         document.getElementById('paid-desc').textContent =
-          `LKR ${totalAmount.toFixed(2)} for ${totalHours.toFixed(2)} hours across ${unpaid.length} shift${unpaid.length===1?'':'s'}. This locks the shifts and resets their unpaid balance to zero.`;
+          `LKR ${totalAmount.toFixed(2)} for ${totalHours.toFixed(2)} hours across ${unpaid.length} shift${unpaid.length===1?'':'s'} (${periodText}). This locks the shifts, resets the balance to zero, and generates a pay slip.`;
         document.getElementById('paid-overlay').classList.add('show');
       });
     });
@@ -490,12 +565,16 @@
 
   document.getElementById('paid-confirm').addEventListener('click', async () => {
     if(!payrollTargetEmp) return;
-    const unpaid = logs.filter(l => l.employee_id === payrollTargetEmp.id && l.status === 'unpaid' && l.clock_out);
+    const unpaid = unpaidLogsFor(payrollTargetEmp.id);
     const totalHours = unpaid.reduce((sum, l) => sum + hoursBetween(l.clock_in, l.clock_out), 0);
     const totalAmount = totalHours * (payrollTargetEmp.hourly_rate || 0);
+    const periodText = selectedPeriod === 'all' ? 'All unpaid shifts' : monthLabel(selectedPeriod);
 
     const payoutRef = await addDoc(collection(db, 'payouts'), {
       employee_id: payrollTargetEmp.id,
+      employee_name: payrollTargetEmp.name,
+      period_label: periodText,
+      hourly_rate: payrollTargetEmp.hourly_rate || 0,
       total_hours: totalHours,
       total_amount: totalAmount,
       paid_at: serverTimestamp()
@@ -507,9 +586,74 @@
     });
     await batch.commit();
 
+    generatePayslip({
+      employeeName: payrollTargetEmp.name,
+      periodLabel: periodText,
+      hourlyRate: payrollTargetEmp.hourly_rate || 0,
+      shifts: unpaid.map(l => ({
+        clockIn: l.clock_in, clockOut: l.clock_out, hours: hoursBetween(l.clock_in, l.clock_out)
+      })),
+      totalHours,
+      totalAmount,
+      paidAt: new Date(),
+      payoutId: payoutRef.id
+    });
+
     document.getElementById('paid-overlay').classList.remove('show');
     payrollTargetEmp = null;
   });
+
+  // ---------- PAY SLIP ----------
+  function generatePayslip(data){
+    const win = window.open('', '_blank', 'width=480,height=700');
+    if(!win){ alert('Please allow pop-ups to view the pay slip.'); return; }
+
+    const shiftRows = data.shifts.map(s => {
+      const inDate = s.clockIn.toDate ? s.clockIn.toDate() : new Date(s.clockIn);
+      const outDate = s.clockOut ? (s.clockOut.toDate ? s.clockOut.toDate() : new Date(s.clockOut)) : null;
+      const dateStr = inDate.toLocaleDateString(undefined, { month:'short', day:'numeric' });
+      const inStr = inDate.toLocaleTimeString(undefined, { hour:'2-digit', minute:'2-digit' });
+      const outStr = outDate ? outDate.toLocaleTimeString(undefined, { hour:'2-digit', minute:'2-digit' }) : '—';
+      return `<tr><td>${dateStr}</td><td>${inStr}</td><td>${outStr}</td><td style="text-align:right;">${s.hours.toFixed(2)}</td></tr>`;
+    }).join('');
+
+    const paidAtStr = data.paidAt.toLocaleDateString(undefined, { year:'numeric', month:'long', day:'numeric' });
+
+    win.document.write(`
+      <!DOCTYPE html><html><head><title>Pay Slip — ${escapeHtml(data.employeeName)}</title>
+      <meta charset="UTF-8">
+      <style>
+        body{ font-family: Georgia, 'Times New Roman', serif; color:#231F1E; max-width:440px; margin:30px auto; padding:0 20px; }
+        h1{ font-size:20px; margin:0 0 2px; }
+        .sub{ font-family: 'Courier New', monospace; font-size:11px; color:#888; text-transform:uppercase; letter-spacing:0.08em; margin-bottom:24px; }
+        .row{ display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid #eee; font-size:14px; }
+        table{ width:100%; border-collapse:collapse; font-family:'Courier New',monospace; font-size:12px; margin:16px 0; }
+        th{ text-align:left; border-bottom:2px solid #231F1E; padding:6px 4px; font-size:10px; text-transform:uppercase; }
+        td{ padding:6px 4px; border-bottom:1px solid #eee; }
+        .total{ display:flex; justify-content:space-between; font-size:22px; font-weight:bold; margin-top:18px; padding-top:14px; border-top:2px solid #231F1E; }
+        .foot{ font-family:'Courier New',monospace; font-size:10px; color:#999; margin-top:30px; }
+        .print-btn{ margin-top:24px; padding:12px 20px; background:#231F1E; color:#EFE9E1; border:none; border-radius:8px; font-size:14px; cursor:pointer; }
+        @media print{ .print-btn{ display:none; } }
+      </style></head>
+      <body>
+        <h1>Studio Threads</h1>
+        <div class="sub">Pay Slip</div>
+        <div class="row"><span>Employee</span><strong>${escapeHtml(data.employeeName)}</strong></div>
+        <div class="row"><span>Pay period</span><strong>${escapeHtml(data.periodLabel)}</strong></div>
+        <div class="row"><span>Hourly rate</span><strong>LKR ${data.hourlyRate.toFixed(2)}</strong></div>
+        <div class="row"><span>Paid on</span><strong>${paidAtStr}</strong></div>
+        <table>
+          <thead><tr><th>Date</th><th>In</th><th>Out</th><th style="text-align:right;">Hrs</th></tr></thead>
+          <tbody>${shiftRows}</tbody>
+        </table>
+        <div class="row"><span>Total hours</span><strong>${data.totalHours.toFixed(2)}</strong></div>
+        <div class="total"><span>Total Paid</span><span>LKR ${data.totalAmount.toFixed(2)}</span></div>
+        <div class="foot">Payout ID: ${data.payoutId}</div>
+        <button class="print-btn" onclick="window.print()">Print / Save as PDF</button>
+      </body></html>
+    `);
+    win.document.close();
+  }
 
   // ---------- LOGS VIEW ----------
   let editingLogId = null;
