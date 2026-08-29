@@ -288,13 +288,13 @@
 
   // ====== PASTE YOUR FIREBASE CONFIG HERE (same as index.html) ======
   const firebaseConfig = {
-  apiKey: "AIzaSyDwT2SHKfLrFXLBW_ukItUlaXvGdI2p1Gs",
-  authDomain: "studio-threads-timeclock.firebaseapp.com",
-  projectId: "studio-threads-timeclock",
-  storageBucket: "studio-threads-timeclock.firebasestorage.app",
-  messagingSenderId: "616007324094",
-  appId: "1:616007324094:web:d0a8efaff2ac378c7b69ef"
-};
+    apiKey: "YOUR_API_KEY",
+    authDomain: "YOUR_PROJECT.firebaseapp.com",
+    projectId: "YOUR_PROJECT_ID",
+    storageBucket: "YOUR_PROJECT.appspot.com",
+    messagingSenderId: "YOUR_SENDER_ID",
+    appId: "YOUR_APP_ID"
+  };
   // ====================================================================
 
   const app = initializeApp(firebaseConfig);
@@ -610,13 +610,38 @@
     const win = window.open('', '_blank', 'width=480,height=700');
     if(!win){ alert('Please allow pop-ups to view the pay slip.'); return; }
 
-    const shiftRows = data.shifts.map(s => {
+    // Group shifts by week (Mon–Sun) so the slip stays short regardless of
+    // whether you're paying out 7, 20, or 30 days' worth of shifts at once.
+    function weekStart(date){
+      const d = new Date(date);
+      const day = d.getDay(); // 0 = Sun
+      const diff = day === 0 ? -6 : 1 - day; // shift back to Monday
+      d.setDate(d.getDate() + diff);
+      d.setHours(0,0,0,0);
+      return d;
+    }
+
+    const byWeek = new Map();
+    data.shifts.forEach(s => {
       const inDate = s.clockIn.toDate ? s.clockIn.toDate() : new Date(s.clockIn);
-      const outDate = s.clockOut ? (s.clockOut.toDate ? s.clockOut.toDate() : new Date(s.clockOut)) : null;
-      const dateStr = inDate.toLocaleDateString(undefined, { month:'short', day:'numeric' });
-      const inStr = inDate.toLocaleTimeString(undefined, { hour:'2-digit', minute:'2-digit' });
-      const outStr = outDate ? outDate.toLocaleTimeString(undefined, { hour:'2-digit', minute:'2-digit' }) : '—';
-      return `<tr><td>${dateStr}</td><td>${inStr}</td><td>${outStr}</td><td style="text-align:right;">${s.hours.toFixed(2)}</td></tr>`;
+      const wStart = weekStart(inDate);
+      const key = wStart.toDateString();
+      if(!byWeek.has(key)){
+        byWeek.set(key, { start: wStart, hours: 0, days: new Set() });
+      }
+      const entry = byWeek.get(key);
+      entry.hours += s.hours;
+      entry.days.add(inDate.toDateString());
+    });
+    const weekRows = Array.from(byWeek.values()).sort((a,b) => a.start - b.start);
+
+    const shiftRows = weekRows.map(w => {
+      const end = new Date(w.start);
+      end.setDate(end.getDate() + 6);
+      const startStr = w.start.toLocaleDateString(undefined, { month:'short', day:'numeric' });
+      const endStr = end.toLocaleDateString(undefined, { month:'short', day:'numeric' });
+      const dayLabel = `${w.days.size} day${w.days.size === 1 ? '' : 's'} worked`;
+      return `<tr><td>${startStr} – ${endStr}</td><td>${dayLabel}</td><td style="text-align:right;">${w.hours.toFixed(2)}</td></tr>`;
     }).join('');
 
     const paidAtStr = data.paidAt.toLocaleDateString(undefined, { year:'numeric', month:'long', day:'numeric' });
@@ -647,7 +672,7 @@
         <div class="row"><span>Hourly rate</span><strong>LKR ${data.hourlyRate.toFixed(2)}</strong></div>
         <div class="row"><span>Paid on</span><strong>${paidAtStr}</strong></div>
         <table>
-          <thead><tr><th>Date</th><th>In</th><th>Out</th><th style="text-align:right;">Hrs</th></tr></thead>
+          <thead><tr><th>Week</th><th>Days</th><th style="text-align:right;">Hrs</th></tr></thead>
           <tbody>${shiftRows}</tbody>
         </table>
         <div class="row"><span>Total hours</span><strong>${data.totalHours.toFixed(2)}</strong></div>
