@@ -646,6 +646,30 @@
 
     const paidAtStr = data.paidAt.toLocaleDateString(undefined, { year:'numeric', month:'long', day:'numeric' });
 
+    // Text version of the slip (used as a fallback when an image can't be shared)
+    const fmtShort = d => d.toLocaleDateString(undefined, { month:'short', day:'numeric' });
+    const weekLines = weekRows.map(w => {
+      const end = new Date(w.start);
+      end.setDate(end.getDate() + 6);
+      return `${fmtShort(w.start)} – ${fmtShort(end)}: ${w.hours.toFixed(2)} hrs (${w.days.size} day${w.days.size === 1 ? '' : 's'})`;
+    });
+    const slipText = [
+      `*Noora's Boutique LK — Pay Slip*`,
+      '',
+      `Employee: ${data.employeeName}`,
+      `Pay period: ${data.periodLabel}`,
+      `Hourly rate: LKR ${data.hourlyRate.toFixed(2)}`,
+      `Paid on: ${paidAtStr}`,
+      '',
+      ...weekLines,
+      '',
+      `Total hours: ${data.totalHours.toFixed(2)}`,
+      `*Total paid: LKR ${data.totalAmount.toFixed(2)}*`
+    ].join('\n');
+    const slipTitle = `Pay Slip — ${data.employeeName}`;
+    const slipFileName = ('PaySlip-' + data.employeeName + '-' + data.periodLabel).replace(/[^a-z0-9]+/gi, '_') + '.png';
+    const toScriptValue = v => JSON.stringify(v).replace(/</g, '\\u003c');
+
     win.document.write(`
       <!DOCTYPE html><html><head><title>Pay Slip — ${escapeHtml(data.employeeName)}</title>
       <meta charset="UTF-8">
@@ -662,9 +686,15 @@
         .total{ display:flex; justify-content:space-between; font-size:22px; font-weight:bold; margin-top:18px; padding-top:14px; border-top:2px solid #231F1E; }
         .foot{ font-family:'Courier New',monospace; font-size:10px; color:#999; margin-top:30px; }
         .print-btn{ margin-top:24px; padding:12px 20px; background:#231F1E; color:#EFE9E1; border:none; border-radius:8px; font-size:14px; cursor:pointer; }
-        @media print{ .print-btn{ display:none; } }
+        #slip{ background:#fff; padding:10px 0; }
+        .btn-row{ display:flex; gap:10px; flex-wrap:wrap; margin-top:24px; }
+        .btn-row .print-btn{ margin-top:0; }
+        .share-btn{ padding:12px 20px; background:#B08A4E; color:#fff; border:none; border-radius:8px; font-size:14px; cursor:pointer; }
+        .alt-btn{ padding:12px 20px; background:transparent; color:#231F1E; border:1px solid #bbb; border-radius:8px; font-size:14px; cursor:pointer; }
+        @media print{ .btn-row{ display:none; } }
       </style></head>
       <body>
+        <div id="slip">
         <div class="logo-wrap"><img src="${PAYSLIP_LOGO_B64}" alt="Noora's Boutique LK"></div>
         <div class="sub">Pay Slip</div>
         <div class="row"><span>Employee</span><strong>${escapeHtml(data.employeeName)}</strong></div>
@@ -678,7 +708,79 @@
         <div class="row"><span>Total hours</span><strong>${data.totalHours.toFixed(2)}</strong></div>
         <div class="total"><span>Total Paid</span><span>LKR ${data.totalAmount.toFixed(2)}</span></div>
         <div class="foot">Payout ID: ${data.payoutId}</div>
-        <button class="print-btn" onclick="window.print()">Print / Save as PDF</button>
+        </div>
+        <div class="btn-row">
+          <button class="print-btn" onclick="window.print()">Print / Save as PDF</button>
+          <button class="share-btn" id="share-btn" onclick="shareSlip()">Share</button>
+          <button class="alt-btn" id="save-btn" onclick="saveImage()" style="display:none;">Save as image</button>
+        </div>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"><\/script>
+        <script>
+          var SLIP_TEXT = ${toScriptValue(slipText)};
+          var SLIP_TITLE = ${toScriptValue(slipTitle)};
+          var FILE_NAME = ${toScriptValue(slipFileName)};
+          var slipFile = null;
+          var rendering = null;
+
+          // Turn the slip into a PNG image (done up front so Share responds instantly)
+          function renderFile(){
+            if(rendering) return rendering;
+            if(!window.html2canvas){ return Promise.resolve(null); }
+            rendering = html2canvas(document.getElementById('slip'), { scale: 2, backgroundColor: '#ffffff' })
+              .then(function(canvas){
+                return new Promise(function(res){ canvas.toBlob(function(b){ res(b); }, 'image/png'); });
+              })
+              .then(function(blob){
+                if(blob){ slipFile = new File([blob], FILE_NAME, { type: 'image/png' }); }
+                return slipFile;
+              })
+              .catch(function(){ return null; });
+            return rendering;
+          }
+
+          function openWhatsApp(){
+            window.open('https://wa.me/?text=' + encodeURIComponent(SLIP_TEXT), '_blank');
+          }
+
+          function doShare(){
+            var canFile = slipFile && navigator.canShare && navigator.canShare({ files: [slipFile] });
+            var p;
+            if(canFile){
+              p = navigator.share({ files: [slipFile], title: SLIP_TITLE });
+            } else if(navigator.share){
+              p = navigator.share({ title: SLIP_TITLE, text: SLIP_TEXT });
+            } else {
+              openWhatsApp();
+              return;
+            }
+            p.catch(function(err){
+              if(err && err.name === 'AbortError') return; // user closed the share menu
+              openWhatsApp();
+            });
+          }
+
+          function shareSlip(){
+            if(slipFile || !window.html2canvas){ doShare(); return; }
+            var btn = document.getElementById('share-btn');
+            btn.textContent = 'Preparing…';
+            renderFile().then(function(){ btn.textContent = 'Share'; doShare(); });
+          }
+
+          function saveImage(){
+            renderFile().then(function(f){
+              if(!f){ alert('Could not create the image on this device.'); return; }
+              var a = document.createElement('a');
+              a.href = URL.createObjectURL(f);
+              a.download = FILE_NAME;
+              a.click();
+            });
+          }
+
+          window.addEventListener('load', function(){
+            renderFile();
+            if(!navigator.share){ document.getElementById('save-btn').style.display = 'inline-block'; }
+          });
+        <\/script>
       </body></html>
     `);
     win.document.close();
