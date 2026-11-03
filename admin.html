@@ -726,7 +726,12 @@
           function renderFile(){
             if(rendering) return rendering;
             if(!window.html2canvas){ return Promise.resolve(null); }
-            rendering = html2canvas(document.getElementById('slip'), { scale: 2, backgroundColor: '#ffffff' })
+            rendering = html2canvas(document.getElementById('slip'), {
+              scale: 2,
+              backgroundColor: '#ffffff',
+              // margins around the shared image only (the on-screen slip is unchanged)
+              onclone: function(doc){ doc.getElementById('slip').style.padding = '28px 32px'; }
+            })
               .then(function(canvas){
                 return new Promise(function(res){ canvas.toBlob(function(b){ res(b); }, 'image/png'); });
               })
