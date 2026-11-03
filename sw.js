@@ -1,4 +1,4 @@
-const CACHE_NAME = 'studio-threads-kiosk-v1';
+const CACHE_NAME = 'studio-threads-kiosk-v2';
 const SHELL_FILES = [
   './index.html',
   './manifest.json',
@@ -22,14 +22,26 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Only cache the app shell (HTML/CSS/JS/icons) — never intercept Firebase
-// requests, so clock in/out data always goes live to Firestore.
+// Network first: the tablet always loads the newest version of the app when it
+// is online, and falls back to the saved copy only when offline. (The old
+// version served the saved copy first, so updates never reached the tablet.)
+// Firebase requests are never intercepted, so clock in/out data always goes
+// live to Firestore.
 self.addEventListener('fetch', (event) => {
   const url = event.request.url;
+  if (event.request.method !== 'GET') return;
   if (url.includes('firestore.googleapis.com') || url.includes('googleapis.com') || url.includes('gstatic.com')) {
     return; // let these hit the network normally
   }
   event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request))
+    fetch(event.request)
+      .then((response) => {
+        if (response && response.status === 200 && response.type === 'basic') {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+        }
+        return response;
+      })
+      .catch(() => caches.match(event.request))
   );
 });

@@ -139,6 +139,15 @@
     font-size:11px;
     color:rgba(35,31,30,0.4);
   }
+  .today-times{
+    margin-top:10px;
+    font-family:'Space Mono', monospace;
+    font-size:11px;
+    line-height:1.55;
+    color:rgba(35,31,30,0.55);
+  }
+  .today-times .more{ color:rgba(35,31,30,0.35); }
+  .today-times + .since{ margin-top:4px; }
 
   .empty-state{
     grid-column:1/-1;
@@ -462,6 +471,7 @@
           <span class="badge ${working ? 'working' : 'off'}">
             <span class="dot"></span>${working ? 'Working' : 'Off Clock'}
           </span>
+          ${todayTimesHtml(emp.id)}
           ${working && emp.currentClockIn ? `<div class="since">since ${formatTime(emp.currentClockIn)}</div>` : ''}
         </div>`;
     }).join('');
@@ -482,6 +492,53 @@
     const date = ts.toDate ? ts.toDate() : new Date(ts);
     return date.toLocaleTimeString(undefined, { hour:'2-digit', minute:'2-digit' });
   }
+
+  // ---- Today's clock-in / clock-out times shown on each card ----
+  // Read-only: listens to shifts that started today (tablet's local day) and
+  // groups them by employee. Nothing here writes to the database.
+  let todayByEmp = {};
+  let todayKey = new Date().toDateString();
+  let unsubToday = null;
+
+  function todayTimesHtml(empId){
+    const done = (todayByEmp[empId] || []).filter(l => l.clock_out);
+    if(done.length === 0) return '';
+    const MAX = 4;
+    const lines = done.slice(0, MAX).map(l =>
+      `<div>${formatTime(l.clock_in)} – ${formatTime(l.clock_out)}</div>`
+    );
+    if(done.length > MAX) lines.push(`<div class="more">+${done.length - MAX} more</div>`);
+    return `<div class="today-times">${lines.join('')}</div>`;
+  }
+
+  function subscribeToday(){
+    if(unsubToday){ unsubToday(); unsubToday = null; }
+    todayKey = new Date().toDateString();
+    const startOfToday = new Date();
+    startOfToday.setHours(0,0,0,0);
+    const q = query(collection(db, 'time_logs'), where('clock_in', '>=', Timestamp.fromDate(startOfToday)));
+    unsubToday = onSnapshot(q, (snap) => {
+      const map = {};
+      snap.docs.forEach(d => {
+        const data = d.data({ serverTimestamps: 'estimate' });
+        if(!data.clock_in) return;
+        (map[data.employee_id] = map[data.employee_id] || []).push(data);
+      });
+      Object.values(map).forEach(arr => arr.sort((a,b) => a.clock_in.toMillis() - b.clock_in.toMillis()));
+      todayByEmp = map;
+      if(employees.length) renderGrid();
+    }, (err) => console.log('Today times unavailable:', err));
+  }
+  subscribeToday();
+
+  // When the date changes (tablet left on overnight), start fresh for the new day
+  setInterval(() => {
+    if(new Date().toDateString() !== todayKey){
+      todayByEmp = {};
+      subscribeToday();
+      if(employees.length) renderGrid();
+    }
+  }, 30000);
 
   // Listen to employees collection in real time
   let snapshotRunId = 0;
