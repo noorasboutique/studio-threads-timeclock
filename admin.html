@@ -828,11 +828,8 @@
         if(!confirm('Delete this shift log permanently? This cannot be undone.')) return;
         const log = logs.find(l => l.id === btn.dataset.id);
         await deleteDoc(doc(db, 'time_logs', btn.dataset.id));
-        // If this was the employee's open shift, reset their status
-        if(log && !log.clock_out){
-          const emp = employees.find(e => e.id === log.employee_id);
-          if(emp) await updateDoc(doc(db, 'employees', emp.id), { status: 'OUT' });
-        }
+        // Status follows whatever open shifts the employee still has
+        if(log) await syncEmployeeStatus(log.employee_id);
       });
     });
   }
@@ -851,25 +848,54 @@
     editingLogId = null;
   });
 
+  // An employee's status (IN/OUT) must reflect whether ANY open shift exists for
+  // them — not just the one shift that was edited or deleted.
+  async function openLogIdsFor(empId){
+    const snap = await getDocs(query(
+      collection(db, 'time_logs'),
+      where('employee_id', '==', empId),
+      where('clock_out', '==', null)
+    ));
+    return snap.docs.map(d => d.id);
+  }
+
+  async function syncEmployeeStatus(empId){
+    if(!employees.some(e => e.id === empId)) return; // removed staff: nothing to update
+    const open = await openLogIdsFor(empId);
+    await updateDoc(doc(db, 'employees', empId), { status: open.length > 0 ? 'IN' : 'OUT' });
+  }
+
   document.getElementById('edit-save').addEventListener('click', async () => {
     if(!editingLogId) return;
+    const logId = editingLogId;
     const inVal = document.getElementById('edit-in').value;
     const outVal = document.getElementById('edit-out').value;
     if(!inVal) return alert('Clock-in time is required.');
 
-    const updates = { clock_in: Timestamp.fromDate(new Date(inVal)) };
-    updates.clock_out = outVal ? Timestamp.fromDate(new Date(outVal)) : null;
+    const newIn = new Date(inVal);
+    const newOut = outVal ? new Date(outVal) : null;
+    if(isNaN(newIn) || (newOut && isNaN(newOut))) return alert('Please enter valid date and time values (YYYY-MM-DDTHH:MM).');
+    if(newOut && newOut < newIn) return alert('Clock-out cannot be earlier than clock-in.');
 
-    await updateDoc(doc(db, 'time_logs', editingLogId), updates);
+    const log = logs.find(l => l.id === logId);
+    if(!log) return;
 
-    // Keep employee status in sync if this was their open shift
-    const log = logs.find(l => l.id === editingLogId);
-    if(log){
-      const emp = employees.find(e => e.id === log.employee_id);
-      if(emp){
-        await updateDoc(doc(db, 'employees', emp.id), { status: updates.clock_out ? 'OUT' : 'IN' });
+    // Leaving clock-out empty makes this an "open" shift — only allowed if the
+    // employee has no other open shift (nobody can be clocked in twice).
+    if(!newOut){
+      const others = (await openLogIdsFor(log.employee_id)).filter(id => id !== logId);
+      if(others.length > 0){
+        return alert('This employee is already clocked in on another shift. Close that shift first — a person cannot have two open shifts.');
       }
     }
+
+    await updateDoc(doc(db, 'time_logs', logId), {
+      clock_in: Timestamp.fromDate(newIn),
+      clock_out: newOut ? Timestamp.fromDate(newOut) : null
+    });
+
+    // Editing an old shift must never flip someone who is working right now
+    await syncEmployeeStatus(log.employee_id);
 
     document.getElementById('edit-overlay').classList.remove('show');
     editingLogId = null;
