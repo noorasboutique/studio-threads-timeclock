@@ -164,6 +164,30 @@
   .modal-actions{ display:flex; gap:10px; margin-top:16px; }
   .modal-actions .btn{ margin:0; }
   label{ font-family:'Space Mono', monospace; font-size:11px; text-transform:uppercase; letter-spacing:0.06em; color:rgba(35,31,30,0.5); display:block; margin-bottom:6px; }
+
+  /* ---- v3 additions ---- */
+  input[type=time]{
+    width:100%; padding:13px 14px; border-radius:10px;
+    border:1px solid rgba(35,31,30,0.15); background:#fff;
+    font-family:'Space Mono', monospace; font-size:14px; margin-bottom:12px; color:var(--ink);
+  }
+  .total-bar{ background:var(--ink); color:var(--paper); border-radius:var(--radius); padding:20px 22px; margin-bottom:18px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; box-shadow:var(--shadow); }
+  .total-bar .tb-label{ font-family:'Space Mono',monospace; font-size:11px; letter-spacing:.1em; text-transform:uppercase; opacity:.6; margin-bottom:4px; }
+  .total-bar .tb-amount{ font-family:'Space Mono',monospace; font-size:26px; font-weight:700; color:#E3C48E; }
+  .total-bar .tb-meta{ font-family:'Space Mono',monospace; font-size:12px; opacity:.75; text-align:right; }
+  .review-banner{ background:#FBF1DA; border:1px solid #E3C48E; border-radius:var(--radius); padding:16px 18px; margin-bottom:18px; }
+  .review-banner h4{ margin:0 0 4px; font-size:15px; }
+  .review-banner .rb-desc{ font-family:'Space Mono',monospace; font-size:11px; color:rgba(35,31,30,.6); margin-bottom:8px; }
+  .review-row{ display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:9px 0; border-top:1px solid rgba(35,31,30,.1); font-family:'Space Mono',monospace; font-size:12px; }
+  .review-row .rr-actions{ display:flex; gap:8px; }
+  .chip{ font-family:'Space Mono',monospace; font-size:10px; letter-spacing:.06em; text-transform:uppercase; padding:3px 8px; border-radius:100px; margin-left:8px; font-weight:400; }
+  .chip.ok{ background:var(--thread-green-bg); color:var(--thread-green); }
+  .chip.none{ background:var(--off-bg); color:var(--off-grey); }
+  .switch-row{ display:flex; align-items:center; gap:10px; margin-bottom:16px; }
+  .switch-row input[type=checkbox]{ width:20px; height:20px; margin:0; }
+  .net-line{ display:flex; justify-content:space-between; margin-top:12px; padding-top:12px; border-top:1px solid rgba(35,31,30,.12); font-size:15px; }
+  .net-line strong{ font-family:'Space Mono',monospace; }
+  .warn-text{ color:var(--danger); font-family:'Space Mono',monospace; font-size:11px; margin-top:10px; }
 </style>
 </head>
 <body>
@@ -194,6 +218,7 @@
       <a href="#" data-view="payroll" class="active">Payroll</a>
       <a href="#" data-view="staff">Staff</a>
       <a href="#" data-view="logs">Logs</a>
+      <a href="#" data-view="settings">Settings</a>
       <a href="index.html" target="_blank" style="opacity:0.5;">Kiosk ↗</a>
       <button id="logout-btn">Log Out</button>
     </nav>
@@ -208,6 +233,8 @@
         <label style="margin-bottom:6px;">Pay period</label>
         <select id="period-select" style="width:220px; padding:11px 12px; border-radius:10px; border:1px solid rgba(35,31,30,0.15); background:#fff; font-family:'Space Mono', monospace; font-size:13px; color:var(--ink);"></select>
       </div>
+      <div id="review-banner"></div>
+      <div id="payroll-total"></div>
       <div class="card-panel" id="payroll-list">
         <div class="empty">Loading…</div>
       </div>
@@ -216,7 +243,7 @@
     <!-- STAFF VIEW -->
     <div class="view" id="view-staff">
       <p class="section-title">Staff & Wages</p>
-      <p class="section-desc">Add employees and set their hourly pay rate.</p>
+      <p class="section-desc">Add employees, set hourly pay rates, and set each person's clock-in PIN.</p>
 
       <div class="card-panel">
         <div class="form-row">
@@ -228,6 +255,24 @@
 
       <div class="card-panel" id="staff-list">
         <div class="empty">Loading…</div>
+      </div>
+    </div>
+
+    <!-- SETTINGS VIEW -->
+    <div class="view" id="view-settings">
+      <p class="section-title">Settings</p>
+      <p class="section-desc">Shop-wide options.</p>
+      <div class="card-panel">
+        <h4 style="margin:0 0 6px; font-size:16px;">Auto-close forgotten clock-outs</h4>
+        <p class="section-desc" style="margin-bottom:14px;">If someone forgets to clock out, their shift is closed automatically at the time below and flagged on the Payroll page for you to check. Choose a time after your staff normally finish. The kiosk tablet does this, so it needs to be on at that time; if it was off, it catches up when it is next opened.</p>
+        <div class="switch-row">
+          <input type="checkbox" id="autoclose-enabled">
+          <span style="font-size:15px;">Turn on auto-close</span>
+        </div>
+        <label>Closing time</label>
+        <input type="time" id="autoclose-time" value="21:00" style="max-width:200px;">
+        <button class="btn btn-small" id="settings-save">Save settings</button>
+        <p class="section-desc" id="settings-status" style="margin:10px 0 0;"></p>
       </div>
     </div>
 
@@ -264,11 +309,49 @@
   </div>
 </div>
 
+<!-- Edit staff modal -->
+<div class="overlay" id="emp-overlay">
+  <div class="modal">
+    <h3>Edit Staff</h3>
+    <label>Name</label>
+    <input type="text" id="emp-edit-name" maxlength="40">
+    <label>Hourly rate (LKR)</label>
+    <input type="number" id="emp-edit-rate" step="0.01" min="0">
+    <div class="modal-actions">
+      <button class="btn btn-secondary" id="emp-edit-cancel">Cancel</button>
+      <button class="btn" id="emp-edit-save">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Staff PIN modal -->
+<div class="overlay" id="pin-overlay">
+  <div class="modal">
+    <h3 id="pin-modal-title">Set PIN</h3>
+    <p class="section-desc" style="margin-bottom:12px;">4 digits. The staff member types it on the kiosk to clock in or out. An existing PIN can't be viewed, only replaced.</p>
+    <label>New 4-digit PIN</label>
+    <input type="text" id="pin-input" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="0000">
+    <div class="modal-actions">
+      <button class="btn btn-secondary" id="pin-cancel">Cancel</button>
+      <button class="btn" id="pin-save">Save PIN</button>
+    </div>
+    <button class="btn btn-secondary" id="pin-remove" style="margin-top:10px; display:none;">Remove PIN</button>
+  </div>
+</div>
+
 <!-- Mark as paid confirm modal -->
 <div class="overlay" id="paid-overlay">
   <div class="modal">
     <h3 id="paid-title">Mark as Paid?</h3>
     <p class="section-desc" id="paid-desc" style="margin-bottom:0;">This locks all unpaid shifts for this employee and resets their balance to zero.</p>
+    <div style="margin-top:14px;">
+      <label>Deduction (LKR) — items taken from the shop</label>
+      <input type="number" id="deduct-amount" min="0" step="0.01" placeholder="0.00">
+      <label>Reason</label>
+      <input type="text" id="deduct-note" maxlength="60" placeholder="e.g. Dress taken">
+      <div class="net-line"><span>Net to pay</span><strong id="net-amount">LKR 0.00</strong></div>
+      <div class="warn-text" id="paid-warn" style="display:none;"></div>
+    </div>
     <div class="modal-actions">
       <button class="btn btn-secondary" id="paid-cancel">Cancel</button>
       <button class="btn btn-danger" id="paid-confirm">Mark as Paid</button>
@@ -282,7 +365,7 @@
     getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut
   } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
   import {
-    getFirestore, collection, onSnapshot, doc, addDoc, updateDoc, deleteDoc,
+    getFirestore, collection, onSnapshot, doc, addDoc, updateDoc, deleteDoc, setDoc,
     query, where, orderBy, getDocs, writeBatch, serverTimestamp, Timestamp
   } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
@@ -366,6 +449,13 @@
       renderPayroll();
     });
 
+    // Auto-close settings (read by the kiosk, edited here)
+    onSnapshot(doc(db, 'settings', 'shop'), (snap) => {
+      const d = snap.exists() ? snap.data() : {};
+      document.getElementById('autoclose-enabled').checked = !!d.auto_close_enabled;
+      document.getElementById('autoclose-time').value = d.auto_close_time || '21:00';
+    }, (err) => console.log('Settings unavailable:', err));
+
     cleanupOldPaidLogs();
   }
 
@@ -411,6 +501,16 @@
     return Math.max(0, (end - start) / 3600000);
   }
 
+  const round2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
+
+  // Must match the kiosk's hash exactly (SHA-256 of "<employeeId>:<pin>")
+  async function hashPin(empId, pin){
+    if(!(window.crypto && crypto.subtle)) throw new Error('no-crypto');
+    const data = new TextEncoder().encode(empId + ':' + pin);
+    const digest = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+
   function monthKey(ts){
     const date = ts.toDate ? ts.toDate() : new Date(ts);
     return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}`;
@@ -431,28 +531,25 @@
     list.innerHTML = employees.map(emp => `
       <div class="emp-row">
         <div class="emp-info">
-          <div class="name">${escapeHtml(emp.name)}</div>
+          <div class="name">${escapeHtml(emp.name)}<span class="chip ${emp.pin_hash ? 'ok' : 'none'}">${emp.pin_hash ? 'PIN set' : 'No PIN'}</span></div>
           <div class="rate">LKR ${Number(emp.hourly_rate || 0).toFixed(2)} / hr</div>
         </div>
         <span class="badge ${emp.status === 'IN' ? 'working' : 'off'}">
           <span class="dot"></span>${emp.status === 'IN' ? 'Working' : 'Off Clock'}
         </span>
         <div class="row-actions">
-          <button class="icon-btn" data-action="edit-rate" data-id="${emp.id}">Edit rate</button>
+          <button class="icon-btn" data-action="edit-emp" data-id="${emp.id}">Edit</button>
+          <button class="icon-btn" data-action="set-pin" data-id="${emp.id}">${emp.pin_hash ? 'Change PIN' : 'Set PIN'}</button>
           <button class="icon-btn" data-action="remove-emp" data-id="${emp.id}">Remove</button>
         </div>
       </div>
     `).join('');
 
-    list.querySelectorAll('[data-action="edit-rate"]').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        const emp = employees.find(e => e.id === btn.dataset.id);
-        const newRate = prompt(`New hourly rate for ${emp.name} (LKR):`, emp.hourly_rate);
-        if(newRate === null) return;
-        const rate = parseFloat(newRate);
-        if(isNaN(rate) || rate < 0) return alert('Enter a valid number.');
-        await updateDoc(doc(db, 'employees', emp.id), { hourly_rate: rate });
-      });
+    list.querySelectorAll('[data-action="edit-emp"]').forEach(btn => {
+      btn.addEventListener('click', () => openEmpModal(employees.find(e => e.id === btn.dataset.id)));
+    });
+    list.querySelectorAll('[data-action="set-pin"]').forEach(btn => {
+      btn.addEventListener('click', () => openPinModal(employees.find(e => e.id === btn.dataset.id)));
     });
 
     list.querySelectorAll('[data-action="remove-emp"]').forEach(btn => {
@@ -463,6 +560,71 @@
       });
     });
   }
+
+  // ---- Edit staff (name + hourly rate) ----
+  // Shifts are linked to staff by an internal ID, so renaming never touches history.
+  let empEditId = null;
+  function openEmpModal(emp){
+    if(!emp) return;
+    empEditId = emp.id;
+    document.getElementById('emp-edit-name').value = emp.name || '';
+    document.getElementById('emp-edit-rate').value = Number(emp.hourly_rate || 0);
+    document.getElementById('emp-overlay').classList.add('show');
+  }
+  document.getElementById('emp-edit-cancel').addEventListener('click', () => {
+    document.getElementById('emp-overlay').classList.remove('show');
+    empEditId = null;
+  });
+  document.getElementById('emp-edit-save').addEventListener('click', async () => {
+    if(!empEditId) return;
+    const name = document.getElementById('emp-edit-name').value.trim();
+    const rate = parseFloat(document.getElementById('emp-edit-rate').value);
+    if(!name) return alert('Enter a name.');
+    if(isNaN(rate) || rate < 0) return alert('Enter a valid hourly rate.');
+    const clash = employees.find(e => e.id !== empEditId && (e.name || '').trim().toLowerCase() === name.toLowerCase());
+    if(clash) return alert('Another staff member already has this name. Please use a different name so the kiosk is not confusing.');
+    await updateDoc(doc(db, 'employees', empEditId), { name, hourly_rate: rate });
+    document.getElementById('emp-overlay').classList.remove('show');
+    empEditId = null;
+  });
+
+  // ---- Staff PIN (stored as a hash; the PIN itself is never saved) ----
+  let pinEmpId = null;
+  function openPinModal(emp){
+    if(!emp) return;
+    pinEmpId = emp.id;
+    document.getElementById('pin-modal-title').textContent = `${emp.pin_hash ? 'Change' : 'Set'} PIN — ${emp.name}`;
+    document.getElementById('pin-input').value = '';
+    document.getElementById('pin-remove').style.display = emp.pin_hash ? 'block' : 'none';
+    document.getElementById('pin-overlay').classList.add('show');
+    setTimeout(() => document.getElementById('pin-input').focus(), 50);
+  }
+  document.getElementById('pin-cancel').addEventListener('click', () => {
+    document.getElementById('pin-overlay').classList.remove('show');
+    pinEmpId = null;
+  });
+  document.getElementById('pin-save').addEventListener('click', async () => {
+    if(!pinEmpId) return;
+    const pin = document.getElementById('pin-input').value.trim();
+    if(!/^\d{4}$/.test(pin)) return alert('The PIN must be exactly 4 digits.');
+    try{
+      const hash = await hashPin(pinEmpId, pin);
+      await updateDoc(doc(db, 'employees', pinEmpId), { pin_hash: hash });
+      document.getElementById('pin-overlay').classList.remove('show');
+      pinEmpId = null;
+    } catch(err){
+      console.error(err);
+      alert('Could not save the PIN. Please try again.');
+    }
+  });
+  document.getElementById('pin-remove').addEventListener('click', async () => {
+    if(!pinEmpId) return;
+    const emp = employees.find(e => e.id === pinEmpId);
+    if(!confirm(`Remove the PIN for ${emp ? emp.name : 'this person'}? They will be able to clock in with one tap again.`)) return;
+    await updateDoc(doc(db, 'employees', pinEmpId), { pin_hash: null });
+    document.getElementById('pin-overlay').classList.remove('show');
+    pinEmpId = null;
+  });
 
   document.getElementById('add-emp-btn').addEventListener('click', async () => {
     const nameInput = document.getElementById('new-emp-name');
@@ -515,8 +677,66 @@
     });
   }
 
+  // Shifts that were auto-closed (or are still open far too long) and need a human check
+  function renderReviewBanner(){
+    const el = document.getElementById('review-banner');
+    const autoClosed = logs.filter(l => l.auto_closed === true && l.status === 'unpaid');
+    const longOpen = logs.filter(l => !l.clock_out && l.clock_in && hoursBetween(l.clock_in, null) >= FLAG_HOURS);
+    if(autoClosed.length === 0 && longOpen.length === 0){ el.innerHTML = ''; return; }
+    const nameOf = id => { const e = employees.find(x => x.id === id); return e ? e.name : '(removed staff)'; };
+    const rows = [
+      ...autoClosed.map(l => `
+        <div class="review-row">
+          <span>${escapeHtml(nameOf(l.employee_id))} · ${fmtDT(l.clock_in)} → ${fmtDT(l.clock_out)} <span class="chip none">auto-closed</span></span>
+          <span class="rr-actions">
+            <button class="icon-btn" data-review="edit" data-id="${l.id}">Edit</button>
+            <button class="icon-btn" data-review="ok" data-id="${l.id}">Looks right</button>
+          </span>
+        </div>`),
+      ...longOpen.map(l => `
+        <div class="review-row">
+          <span>${escapeHtml(nameOf(l.employee_id))} · still open since ${fmtDT(l.clock_in)} (${hoursBetween(l.clock_in, null).toFixed(1)} h)</span>
+          <span class="rr-actions"><button class="icon-btn" data-review="edit" data-id="${l.id}">Edit</button></span>
+        </div>`)
+    ].join('');
+    el.innerHTML = `
+      <div class="review-banner">
+        <h4>⚠ ${autoClosed.length + longOpen.length} shift${autoClosed.length + longOpen.length === 1 ? '' : 's'} need a check</h4>
+        <div class="rb-desc">Forgotten clock-outs. Fix the time with Edit, or tap "Looks right" if the closing time is correct.</div>
+        ${rows}
+      </div>`;
+    el.querySelectorAll('[data-review="edit"]').forEach(b => b.addEventListener('click', () => openEditModal(b.dataset.id)));
+    el.querySelectorAll('[data-review="ok"]').forEach(b => b.addEventListener('click', async () => {
+      await updateDoc(doc(db, 'time_logs', b.dataset.id), { auto_closed: false });
+    }));
+  }
+
+  // Total owed to everyone for the selected period (sums the same per-person amounts shown in the list)
+  function renderPayrollTotal(){
+    const el = document.getElementById('payroll-total');
+    let grand = 0, grandHours = 0, owed = 0;
+    employees.forEach(emp => {
+      const u = unpaidLogsFor(emp.id);
+      const h = u.reduce((sum, l) => sum + hoursBetween(l.clock_in, l.clock_out), 0);
+      const amt = round2(h * (emp.hourly_rate || 0));
+      grandHours += h; grand += amt;
+      if(amt > 0) owed++;
+    });
+    const periodText = selectedPeriod === 'all' ? 'All unpaid' : monthLabel(selectedPeriod);
+    el.innerHTML = `
+      <div class="total-bar">
+        <div>
+          <div class="tb-label">Total to pay · ${escapeHtml(periodText)}</div>
+          <div class="tb-amount">LKR ${round2(grand).toFixed(2)}</div>
+        </div>
+        <div class="tb-meta">${grandHours.toFixed(2)} hrs<br>${owed} staff to pay</div>
+      </div>`;
+  }
+
   function renderPayroll(){
     populatePeriodDropdown();
+    renderReviewBanner();
+    renderPayrollTotal();
     const list = document.getElementById('payroll-list');
     if(employees.length === 0){
       list.innerHTML = `<div class="empty">Add staff to see payroll totals.</div>`;
@@ -553,10 +773,33 @@
         document.getElementById('paid-title').textContent = `Pay ${payrollTargetEmp.name}?`;
         document.getElementById('paid-desc').textContent =
           `LKR ${totalAmount.toFixed(2)} for ${totalHours.toFixed(2)} hours across ${unpaid.length} shift${unpaid.length===1?'':'s'} (${periodText}). This locks the shifts, resets the balance to zero, and generates a pay slip.`;
+        payGross = round2(totalAmount);
+        document.getElementById('deduct-amount').value = '';
+        document.getElementById('deduct-note').value = '';
+        updateNetLine();
+        const warn = document.getElementById('paid-warn');
+        const autoCount = unpaid.filter(l => l.auto_closed === true).length;
+        if(autoCount > 0){
+          warn.textContent = `⚠ ${autoCount} of these shift${autoCount===1?' was':'s were'} auto-closed and not yet checked. Review them on the Payroll page first if unsure.`;
+          warn.style.display = 'block';
+        } else {
+          warn.style.display = 'none';
+        }
         document.getElementById('paid-overlay').classList.add('show');
       });
     });
   }
+
+  // Live "Net to pay" line in the Mark-as-Paid dialog
+  let payGross = 0;
+  function updateNetLine(){
+    let ded = parseFloat(document.getElementById('deduct-amount').value);
+    if(isNaN(ded) || ded < 0) ded = 0;
+    const net = round2(payGross - ded);
+    document.getElementById('net-amount').textContent = `LKR ${net.toFixed(2)}`;
+    document.getElementById('net-amount').style.color = net < 0 ? 'var(--danger)' : '';
+  }
+  document.getElementById('deduct-amount').addEventListener('input', updateNetLine);
 
   document.getElementById('paid-cancel').addEventListener('click', () => {
     document.getElementById('paid-overlay').classList.remove('show');
@@ -565,42 +808,70 @@
 
   document.getElementById('paid-confirm').addEventListener('click', async () => {
     if(!payrollTargetEmp) return;
+    const confirmBtn = document.getElementById('paid-confirm');
+    if(confirmBtn.disabled) return;
+
     const unpaid = unpaidLogsFor(payrollTargetEmp.id);
     const totalHours = unpaid.reduce((sum, l) => sum + hoursBetween(l.clock_in, l.clock_out), 0);
     const totalAmount = totalHours * (payrollTargetEmp.hourly_rate || 0);
+    const gross = round2(totalAmount);
     const periodText = selectedPeriod === 'all' ? 'All unpaid shifts' : monthLabel(selectedPeriod);
 
-    const payoutRef = await addDoc(collection(db, 'payouts'), {
-      employee_id: payrollTargetEmp.id,
-      employee_name: payrollTargetEmp.name,
-      period_label: periodText,
-      hourly_rate: payrollTargetEmp.hourly_rate || 0,
-      total_hours: totalHours,
-      total_amount: totalAmount,
-      paid_at: serverTimestamp()
-    });
+    // Deduction (items taken from the shop)
+    let ded = parseFloat(document.getElementById('deduct-amount').value);
+    if(isNaN(ded)) ded = 0;
+    ded = round2(ded);
+    if(ded < 0) return alert('The deduction cannot be negative.');
+    if(ded > gross) return alert(`The deduction cannot be more than the salary earned (LKR ${gross.toFixed(2)}).`);
+    const dedNote = document.getElementById('deduct-note').value.trim();
+    const net = round2(gross - ded);
 
-    const batch = writeBatch(db);
-    unpaid.forEach(l => {
-      batch.update(doc(db, 'time_logs', l.id), { status: 'paid', payout_id: payoutRef.id });
-    });
-    await batch.commit();
+    confirmBtn.disabled = true;
+    try{
+      const payoutRef = await addDoc(collection(db, 'payouts'), {
+        employee_id: payrollTargetEmp.id,
+        employee_name: payrollTargetEmp.name,
+        period_label: periodText,
+        hourly_rate: payrollTargetEmp.hourly_rate || 0,
+        total_hours: totalHours,
+        total_amount: totalAmount,          // salary earned (before any deduction)
+        deduction_amount: ded,
+        deduction_note: dedNote,
+        net_amount: net,                    // what was actually handed over
+        paid_at: serverTimestamp()
+      });
 
-    generatePayslip({
-      employeeName: payrollTargetEmp.name,
-      periodLabel: periodText,
-      hourlyRate: payrollTargetEmp.hourly_rate || 0,
-      shifts: unpaid.map(l => ({
-        clockIn: l.clock_in, clockOut: l.clock_out, hours: hoursBetween(l.clock_in, l.clock_out)
-      })),
-      totalHours,
-      totalAmount,
-      paidAt: new Date(),
-      payoutId: payoutRef.id
-    });
+      const batch = writeBatch(db);
+      unpaid.forEach(l => {
+        batch.update(doc(db, 'time_logs', l.id), { status: 'paid', payout_id: payoutRef.id });
+      });
+      await batch.commit();
 
-    document.getElementById('paid-overlay').classList.remove('show');
-    payrollTargetEmp = null;
+      generatePayslip({
+        employeeName: payrollTargetEmp.name,
+        periodLabel: periodText,
+        hourlyRate: payrollTargetEmp.hourly_rate || 0,
+        shifts: unpaid.map(l => ({
+          clockIn: l.clock_in, clockOut: l.clock_out, hours: hoursBetween(l.clock_in, l.clock_out)
+        })),
+        totalHours,
+        totalAmount,
+        grossAmount: gross,
+        deduction: ded,
+        deductionNote: dedNote,
+        netAmount: net,
+        paidAt: new Date(),
+        payoutId: payoutRef.id
+      });
+
+      document.getElementById('paid-overlay').classList.remove('show');
+      payrollTargetEmp = null;
+    } catch(err){
+      console.error(err);
+      alert('Something went wrong while saving the payment. Please check the Logs tab before trying again.');
+    } finally {
+      confirmBtn.disabled = false;
+    }
   });
 
   // ---------- PAY SLIP ----------
@@ -653,6 +924,11 @@
       end.setDate(end.getDate() + 6);
       return `${fmtShort(w.start)} – ${fmtShort(end)}: ${w.hours.toFixed(2)} hrs (${w.days.size} day${w.days.size === 1 ? '' : 's'})`;
     });
+    const grossAmt = data.grossAmount !== undefined ? data.grossAmount : data.totalAmount;
+    const dedAmt = data.deduction || 0;
+    const netAmt = data.netAmount !== undefined ? data.netAmount : grossAmt;
+    const hasDed = dedAmt > 0;
+    const dedLabel = data.deductionNote ? `Deduction (${data.deductionNote})` : 'Deduction';
     const slipText = [
       `*Noora's Boutique LK — Pay Slip*`,
       '',
@@ -664,7 +940,9 @@
       ...weekLines,
       '',
       `Total hours: ${data.totalHours.toFixed(2)}`,
-      `*Total paid: LKR ${data.totalAmount.toFixed(2)}*`
+      ...(hasDed
+        ? [`Total earned: LKR ${grossAmt.toFixed(2)}`, `${dedLabel}: - LKR ${dedAmt.toFixed(2)}`, `*Net paid: LKR ${netAmt.toFixed(2)}*`]
+        : [`*Total paid: LKR ${netAmt.toFixed(2)}*`])
     ].join('\n');
     const slipTitle = `Pay Slip — ${data.employeeName}`;
     const slipFileName = ('PaySlip-' + data.employeeName + '-' + data.periodLabel).replace(/[^a-z0-9]+/gi, '_') + '.png';
@@ -706,7 +984,11 @@
           <tbody>${shiftRows}</tbody>
         </table>
         <div class="row"><span>Total hours</span><strong>${data.totalHours.toFixed(2)}</strong></div>
-        <div class="total"><span>Total Paid</span><span>LKR ${data.totalAmount.toFixed(2)}</span></div>
+        ${hasDed ? `
+        <div class="row"><span>Total earned</span><strong>LKR ${grossAmt.toFixed(2)}</strong></div>
+        <div class="row"><span>${escapeHtml(dedLabel)}</span><strong>- LKR ${dedAmt.toFixed(2)}</strong></div>
+        <div class="total"><span>Net Paid</span><span>LKR ${netAmt.toFixed(2)}</span></div>
+        ` : `<div class="total"><span>Total Paid</span><span>LKR ${netAmt.toFixed(2)}</span></div>`}
         <div class="foot">Payout ID: ${data.payoutId}</div>
         </div>
         <div class="btn-row">
@@ -809,7 +1091,7 @@
         <tr class="${isFlagged ? 'flagged' : ''}">
           <td>${escapeHtml(empName)}</td>
           <td>${fmtDT(l.clock_in)}</td>
-          <td>${l.clock_out ? fmtDT(l.clock_out) : '— still clocked in'} ${isFlagged ? '<span class="flag-tag">Check</span>' : ''}</td>
+          <td>${l.clock_out ? fmtDT(l.clock_out) : '— still clocked in'} ${isFlagged ? '<span class="flag-tag">Check</span>' : ''}${l.auto_closed ? '<span class="flag-tag" style="background:#B08A4E;">Auto</span>' : ''}</td>
           <td>${l.status}</td>
           <td>
             <button class="icon-btn" data-action="edit-log" data-id="${l.id}">Edit</button>
@@ -889,16 +1171,37 @@
       }
     }
 
-    await updateDoc(doc(db, 'time_logs', logId), {
+    const upd = {
       clock_in: Timestamp.fromDate(newIn),
       clock_out: newOut ? Timestamp.fromDate(newOut) : null
-    });
+    };
+    if(log.auto_closed) upd.auto_closed = false; // editing counts as reviewed
+    await updateDoc(doc(db, 'time_logs', logId), upd);
 
     // Editing an old shift must never flip someone who is working right now
     await syncEmployeeStatus(log.employee_id);
 
     document.getElementById('edit-overlay').classList.remove('show');
     editingLogId = null;
+  });
+
+  // ---- Settings: auto-close ----
+  document.getElementById('settings-save').addEventListener('click', async () => {
+    const enabled = document.getElementById('autoclose-enabled').checked;
+    const time = document.getElementById('autoclose-time').value;
+    const status = document.getElementById('settings-status');
+    if(enabled && !/^\d{2}:\d{2}$/.test(time)){ status.textContent = 'Please choose a closing time.'; return; }
+    try{
+      await setDoc(doc(db, 'settings', 'shop'), {
+        auto_close_enabled: enabled,
+        auto_close_time: time || '21:00',
+        updated_at: serverTimestamp()
+      }, { merge: true });
+      status.textContent = enabled ? `Saved. Open shifts will be closed at ${time}.` : 'Saved. Auto-close is off.';
+    } catch(err){
+      console.error(err);
+      status.textContent = 'Could not save settings. Please try again.';
+    }
   });
 
   function escapeHtml(str){
