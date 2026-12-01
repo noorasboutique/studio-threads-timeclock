@@ -149,6 +149,16 @@
   .today-times .more{ color:rgba(35,31,30,0.35); }
   .today-times + .since{ margin-top:4px; }
 
+  /* Per-staff PIN pad inside the clock sheet */
+  .pin-prompt{
+    font-family:'Space Mono', monospace; font-size:12px;
+    color:rgba(35,31,30,0.6); margin:0 0 14px;
+  }
+  .sheet .pin-dots{ margin-bottom:16px; }
+  .sheet .pin-keypad{ gap:8px; }
+  .sheet .pin-key{ padding:12px 0; font-size:18px; }
+  .sheet .pin-error{ margin-top:10px; }
+
   .empty-state{
     grid-column:1/-1;
     text-align:center;
@@ -336,6 +346,27 @@
     <p class="who" id="sheet-name">—</p>
     <p class="status-line" id="sheet-status">—</p>
     <p class="duration" id="sheet-duration" style="display:none;">00:00:00</p>
+    <div id="sheet-pin" style="display:none;">
+      <p class="pin-prompt" id="sheet-pin-prompt">Enter your PIN</p>
+      <div class="pin-dots" id="sheet-pin-dots">
+        <div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div>
+      </div>
+      <div class="pin-keypad" id="sheet-pin-keypad">
+        <button class="pin-key" data-num="1">1</button>
+        <button class="pin-key" data-num="2">2</button>
+        <button class="pin-key" data-num="3">3</button>
+        <button class="pin-key" data-num="4">4</button>
+        <button class="pin-key" data-num="5">5</button>
+        <button class="pin-key" data-num="6">6</button>
+        <button class="pin-key" data-num="7">7</button>
+        <button class="pin-key" data-num="8">8</button>
+        <button class="pin-key" data-num="9">9</button>
+        <button class="pin-key clear" id="sheet-pin-clear">Clear</button>
+        <button class="pin-key" data-num="0">0</button>
+        <button class="pin-key clear" id="sheet-pin-back">⌫</button>
+      </div>
+      <div class="pin-error" id="sheet-pin-error"></div>
+    </div>
     <button class="btn btn-in" id="btn-in" style="display:none;">Clock In</button>
     <button class="btn btn-out" id="btn-out" style="display:none;">Clock Out</button>
     <button class="btn btn-cancel" id="btn-cancel">Cancel</button>
@@ -540,6 +571,59 @@
     }
   }, 30000);
 
+  // ---- Auto-close forgotten shifts ----
+  // The admin sets a closing time in the Settings tab. Any shift still open
+  // after that time is closed at exactly that time and flagged "auto_closed"
+  // so the admin can review it. If the tablet was off at closing time, this
+  // catches up the next time the kiosk is opened.
+  let autoClose = { enabled: false, time: '21:00' };
+  let autoCloseBusy = false;
+
+  onSnapshot(doc(db, 'settings', 'shop'), (snap) => {
+    const d = snap.exists() ? snap.data() : {};
+    autoClose = { enabled: !!d.auto_close_enabled, time: d.auto_close_time || '21:00' };
+    runAutoClose();
+  }, (err) => console.log('Settings unavailable:', err));
+
+  async function runAutoClose(){
+    if(autoCloseBusy || !autoClose.enabled) return;
+    const m = /^(\d{1,2}):(\d{2})$/.exec(autoClose.time);
+    if(!m) return;
+    const hh = parseInt(m[1], 10), mm = parseInt(m[2], 10);
+    autoCloseBusy = true;
+    try{
+      const now = new Date();
+      const snap = await getDocs(query(collection(db, 'time_logs'), where('clock_out', '==', null)));
+      const closedEmp = new Set();
+      const stillOpenEmp = new Set();
+      for(const d of snap.docs){
+        const log = d.data();
+        if(!log.clock_in) continue;
+        const start = log.clock_in.toDate();
+        // The first closing time after this shift started
+        const closeAt = new Date(start);
+        closeAt.setHours(hh, mm, 0, 0);
+        if(closeAt <= start) closeAt.setDate(closeAt.getDate() + 1);
+        if(closeAt > now){ stillOpenEmp.add(log.employee_id); continue; } // closing time not reached yet
+        try{
+          await updateDoc(doc(db, 'time_logs', d.id), { clock_out: Timestamp.fromDate(closeAt), auto_closed: true });
+          closedEmp.add(log.employee_id);
+        } catch(err){ console.log('Auto-close skipped for one shift:', err); }
+      }
+      // Anyone we closed and who has no other open shift goes back to Off Clock
+      for(const empId of closedEmp){
+        if(stillOpenEmp.has(empId)) continue;
+        try{ await updateDoc(doc(db, 'employees', empId), { status: 'OUT' }); }
+        catch(err){ console.log('Status update skipped:', err); }
+      }
+    } catch(err){
+      console.log('Auto-close check failed:', err);
+    } finally {
+      autoCloseBusy = false;
+    }
+  }
+  setInterval(runAutoClose, 60000);
+
   // Listen to employees collection in real time
   let snapshotRunId = 0;
   onSnapshot(collection(db, 'employees'), async (snap) => {
@@ -594,8 +678,96 @@
       btnIn.style.display = 'block';
       btnOut.style.display = 'none';
     }
+    setupSheetPin(emp);
     overlay.classList.add('show');
   }
+
+  // ---- Per-staff PIN ----
+  // Staff who have a PIN set must type it before they can clock in or out.
+  // Staff without a PIN keep the normal one-tap buttons.
+  const sheetPin = document.getElementById('sheet-pin');
+  const sheetPinPrompt = document.getElementById('sheet-pin-prompt');
+  const sheetPinDots = document.getElementById('sheet-pin-dots');
+  const sheetPinError = document.getElementById('sheet-pin-error');
+  let sheetPinEntry = '';
+  let sheetPinBusy = false;
+  let pinFails = 0;
+  let pinLockUntil = 0;
+
+  function renderSheetPinDots(){
+    sheetPinDots.querySelectorAll('.pin-dot').forEach((dot, i) => {
+      dot.classList.toggle('filled', i < sheetPinEntry.length);
+    });
+  }
+
+  function setupSheetPin(emp){
+    sheetPinEntry = '';
+    sheetPinBusy = false;
+    sheetPinError.textContent = '';
+    renderSheetPinDots();
+    if(emp.pin_hash){
+      btnIn.style.display = 'none';
+      btnOut.style.display = 'none';
+      sheetPin.style.display = 'block';
+      sheetPinPrompt.textContent = emp.status === 'IN' ? 'Enter your PIN to clock out' : 'Enter your PIN to clock in';
+    } else {
+      sheetPin.style.display = 'none';
+    }
+  }
+
+  async function hashPin(empId, pin){
+    if(!(window.crypto && crypto.subtle)) throw new Error('no-crypto');
+    const data = new TextEncoder().encode(empId + ':' + pin);
+    const digest = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  document.getElementById('sheet-pin-keypad').addEventListener('click', async (e) => {
+    const btn = e.target.closest('.pin-key');
+    if(!btn || !activeEmployee || sheetPinBusy) return;
+
+    if(Date.now() < pinLockUntil){
+      const secs = Math.ceil((pinLockUntil - Date.now()) / 1000);
+      sheetPinError.textContent = `Too many wrong tries. Wait ${secs}s`;
+      return;
+    }
+    if(btn.id === 'sheet-pin-clear'){ sheetPinEntry = ''; sheetPinError.textContent = ''; renderSheetPinDots(); return; }
+    if(btn.id === 'sheet-pin-back'){ sheetPinEntry = sheetPinEntry.slice(0, -1); renderSheetPinDots(); return; }
+    if(sheetPinEntry.length >= 4) return;
+
+    sheetPinEntry += btn.dataset.num;
+    sheetPinError.textContent = '';
+    renderSheetPinDots();
+    if(sheetPinEntry.length < 4) return;
+
+    sheetPinBusy = true;
+    const emp = activeEmployee;
+    let ok = false;
+    try{
+      ok = (await hashPin(emp.id, sheetPinEntry)) === emp.pin_hash;
+    } catch(err){
+      sheetPinError.textContent = 'PIN check is not available on this device';
+      sheetPinEntry = ''; renderSheetPinDots(); sheetPinBusy = false;
+      return;
+    }
+    if(!activeEmployee) return; // sheet was closed while checking
+
+    if(ok){
+      pinFails = 0;
+      // sheetPinBusy stays true so extra taps are ignored until the sheet closes
+      if(emp.status === 'IN') await doClockOut(); else await doClockIn();
+    } else {
+      pinFails++;
+      if(pinFails >= 5){
+        pinLockUntil = Date.now() + 30000;
+        pinFails = 0;
+        sheetPinError.textContent = 'Too many wrong tries. Wait 30s';
+      } else {
+        sheetPinError.textContent = 'Wrong PIN — try again';
+      }
+      setTimeout(() => { sheetPinEntry = ''; renderSheetPinDots(); sheetPinBusy = false; }, 600);
+    }
+  });
 
   function closeSheet(){
     overlay.classList.remove('show');
@@ -606,7 +778,7 @@
   btnCancel.addEventListener('click', closeSheet);
   overlay.addEventListener('click', (e) => { if(e.target === overlay) closeSheet(); });
 
-  btnIn.addEventListener('click', async () => {
+  async function doClockIn(){
     if(!activeEmployee) return;
     btnIn.disabled = true;
     try{
@@ -626,10 +798,16 @@
     }
     btnIn.disabled = false;
     closeSheet();
-  });
+  }
+  btnIn.addEventListener('click', doClockIn);
 
-  btnOut.addEventListener('click', async () => {
-    if(!activeEmployee || !activeEmployee.openLogId) return;
+  async function doClockOut(){
+    if(!activeEmployee) return;
+    if(!activeEmployee.openLogId){
+      showToast('No open shift found — please tell the admin', true);
+      closeSheet();
+      return;
+    }
     btnOut.disabled = true;
     try{
       await updateDoc(doc(db, 'time_logs', activeEmployee.openLogId), {
@@ -643,7 +821,8 @@
     }
     btnOut.disabled = false;
     closeSheet();
-  });
+  }
+  btnOut.addEventListener('click', doClockOut);
 
   function showToast(msg, isOut){
     toastText.textContent = msg;
