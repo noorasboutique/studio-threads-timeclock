@@ -489,12 +489,39 @@
     return `${h}:${m}:${s}`;
   }
 
+  // Card order: working staff on top (newest clock-in first), then off-clock staff
+  // (most recent clock-out first, then anyone who hasn't worked today A–Z).
+  function sortedEmployees(){
+    const byName = (a, b) => (a.name || '').localeCompare(b.name || '');
+    const ms = (ts) => (ts && ts.toMillis) ? ts.toMillis() : null;
+
+    const working = employees.filter(e => e.status === 'IN').sort((a, b) => {
+      // an unknown start time (shift still being saved) counts as "just now"
+      const sa = ms(a.currentClockIn) ?? Number.MAX_SAFE_INTEGER;
+      const sb = ms(b.currentClockIn) ?? Number.MAX_SAFE_INTEGER;
+      return (sb - sa) || byName(a, b);
+    });
+
+    const lastOut = (e) => {
+      const outs = (todayByEmp[e.id] || []).map(l => ms(l.clock_out)).filter(v => v !== null);
+      return outs.length ? Math.max(...outs) : null;
+    };
+    const off = employees.filter(e => e.status !== 'IN').sort((a, b) => {
+      const la = lastOut(a), lb = lastOut(b);
+      if(la !== null && lb !== null) return (lb - la) || byName(a, b);
+      if(la !== null) return -1;
+      if(lb !== null) return 1;
+      return byName(a, b);
+    });
+    return [...working, ...off];
+  }
+
   function renderGrid(){
     if(employees.length === 0){
       grid.innerHTML = `<div class="empty-state">No staff added yet.<br>Add employees from the Admin panel.</div>`;
       return;
     }
-    grid.innerHTML = employees.map(emp => {
+    grid.innerHTML = sortedEmployees().map(emp => {
       const working = emp.status === 'IN';
       return `
         <div class="card" data-id="${emp.id}">
