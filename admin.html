@@ -329,6 +329,24 @@
   </div>
 </div>
 
+<!-- Delete payment modal -->
+<div class="overlay" id="delpay-overlay">
+  <div class="modal">
+    <h3>Delete this payment?</h3>
+    <p class="section-desc" id="delpay-desc" style="margin-bottom:14px;"></p>
+    <div class="switch-row" style="align-items:flex-start;">
+      <input type="checkbox" id="delpay-shifts" style="margin-top:3px;">
+      <span style="font-size:14px;">Also delete the shifts that were paid in this payment
+        <span class="pay-sub" style="display:block;">Tick this for test data. Leave it unticked for a real payment, so the hours stay on record.</span>
+      </span>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" id="delpay-cancel">Cancel</button>
+      <button class="btn btn-danger" id="delpay-confirm">Delete</button>
+    </div>
+  </div>
+</div>
+
 <!-- Edit staff modal -->
 <div class="overlay" id="emp-overlay">
   <div class="modal">
@@ -1318,12 +1336,18 @@
             ${adj ? `<div class="pay-sub">${adj}</div>` : ''}
           </div>
           <div class="payroll-amount">LKR ${payoutNet(p).toFixed(2)}</div>
-          <div class="row-actions"><button class="icon-btn" data-action="open-slip" data-id="${p.id}">Slip</button></div>
+          <div class="row-actions">
+            <button class="icon-btn" data-action="open-slip" data-id="${p.id}">Slip</button>
+            <button class="icon-btn" data-action="delete-payment" data-id="${p.id}" style="color:var(--danger); border-color:var(--danger);">Delete</button>
+          </div>
         </div>`;
     }).join('');
 
     list.querySelectorAll('[data-action="open-slip"]').forEach(btn => {
       btn.addEventListener('click', () => openPaymentSlip(payouts.find(p => p.id === btn.dataset.id)));
+    });
+    list.querySelectorAll('[data-action="delete-payment"]').forEach(btn => {
+      btn.addEventListener('click', () => openDeletePayment(payouts.find(p => p.id === btn.dataset.id)));
     });
   }
   payStaffSel.addEventListener('change', renderPayments);
@@ -1369,6 +1393,51 @@
       payoutId: p.id
     });
   }
+
+  // ---- Delete a payment (for test payments or mistakes) ----
+  // Removes the payment record from the Payments list. The shifts it paid stay
+  // marked "paid" (so nobody is paid twice) unless the box is ticked to delete them too.
+  let delPayId = null;
+  function openDeletePayment(p){
+    if(!p) return;
+    delPayId = p.id;
+    const d = payoutDate(p);
+    const dateStr = d ? d.toLocaleDateString(undefined, { day:'numeric', month:'short', year:'numeric' }) : '—';
+    document.getElementById('delpay-desc').textContent =
+      `${payoutName(p)} · ${dateStr} · LKR ${payoutNet(p).toFixed(2)}. This removes the payment from the list and from the totals. This cannot be undone.`;
+    document.getElementById('delpay-shifts').checked = false;
+    document.getElementById('delpay-overlay').classList.add('show');
+  }
+  document.getElementById('delpay-cancel').addEventListener('click', () => {
+    document.getElementById('delpay-overlay').classList.remove('show');
+    delPayId = null;
+  });
+  document.getElementById('delpay-confirm').addEventListener('click', async () => {
+    if(!delPayId) return;
+    const btn = document.getElementById('delpay-confirm');
+    if(btn.disabled) return;
+    const id = delPayId;
+    const alsoShifts = document.getElementById('delpay-shifts').checked;
+    btn.disabled = true;
+    try{
+      if(alsoShifts){
+        const snap = await getDocs(query(collection(db, 'time_logs'), where('payout_id', '==', id)));
+        for(let i = 0; i < snap.docs.length; i += 400){
+          const batch = writeBatch(db);
+          snap.docs.slice(i, i + 400).forEach(d => batch.delete(d.ref));
+          await batch.commit();
+        }
+      }
+      await deleteDoc(doc(db, 'payouts', id));
+      document.getElementById('delpay-overlay').classList.remove('show');
+      delPayId = null;
+    } catch(err){
+      console.error(err);
+      alert('Could not delete the payment. Please try again.');
+    } finally {
+      btn.disabled = false;
+    }
+  });
 
   // ---- Settings: auto-close ----
   document.getElementById('settings-save').addEventListener('click', async () => {
