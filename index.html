@@ -88,11 +88,48 @@
     padding:28px 32px 40px;
   }
   #grid{
+    max-width:1100px;
+    margin:0 auto;
+  }
+  .group + .group{ margin-top:30px; }
+  .group-head{
+    display:flex; align-items:center; gap:12px;
+    margin:0 4px 12px;
+  }
+  .group-head .gdot{ width:9px; height:9px; border-radius:50%; flex:0 0 auto; }
+  .group-head .glabel{
+    font-family:'Space Mono', monospace; font-size:12px; font-weight:700;
+    letter-spacing:0.14em; text-transform:uppercase; white-space:nowrap;
+  }
+  .group-head .gcount{
+    font-family:'Space Mono', monospace; font-size:11px;
+    padding:2px 9px; border-radius:100px; flex:0 0 auto;
+  }
+  .group-head .gline{ flex:1 1 auto; height:1px; min-width:20px; }
+  .group.working .gdot{ background:#8FBF93; box-shadow:0 0 0 4px rgba(143,191,147,0.18); }
+  .group.working .glabel{ color:#A9D1AC; }
+  .group.working .gcount{ background:rgba(143,191,147,0.16); color:#A9D1AC; }
+  .group.working .gline{ background:linear-gradient(to right, rgba(143,191,147,0.45), rgba(143,191,147,0.05)); }
+  .group.off .gdot{ background:rgba(239,233,225,0.4); }
+  .group.off .glabel{ color:rgba(239,233,225,0.55); }
+  .group.off .gcount{ background:rgba(239,233,225,0.09); color:rgba(239,233,225,0.55); }
+  .group.off .gline{ background:linear-gradient(to right, rgba(239,233,225,0.25), rgba(239,233,225,0.04)); }
+  .group-cards{
     display:grid;
     grid-template-columns:repeat(auto-fill, minmax(180px, 1fr));
     gap:16px;
-    max-width:1100px;
-    margin:0 auto;
+  }
+  /* soft green tint behind everyone who is clocked in */
+  .group.working .group-cards{
+    background:rgba(76,107,79,0.16);
+    border:1px solid rgba(143,191,147,0.22);
+    border-radius:20px;
+    padding:16px;
+  }
+  .group-empty{
+    grid-column:1/-1;
+    font-family:'Space Mono', monospace; font-size:12px;
+    color:rgba(239,233,225,0.45); padding:10px 4px;
   }
 
   /* Employee tag-card */
@@ -254,6 +291,19 @@
 
   ::-webkit-scrollbar{ width:8px; }
   ::-webkit-scrollbar-thumb{ background:rgba(239,233,225,0.15); border-radius:10px; }
+
+  /* Phone layout: two cards per row, tighter spacing */
+  @media (max-width:600px){
+    header{ padding:16px 16px 14px; }
+    .brand h1{ font-size:18px; }
+    main{ padding:18px 14px 30px; }
+    .group-cards{ grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; }
+    .group.working .group-cards{ padding:10px; border-radius:16px; }
+    .group + .group{ margin-top:24px; }
+    .card{ padding:16px 14px 14px; }
+    .card .name{ font-size:17px; }
+    .since, .today-times{ font-size:10px; }
+  }
 </style>
 <style>
   .pin-screen{
@@ -521,7 +571,7 @@
       grid.innerHTML = `<div class="empty-state">No staff added yet.<br>Add employees from the Admin panel.</div>`;
       return;
     }
-    grid.innerHTML = sortedEmployees().map(emp => {
+    const cardHtml = (emp) => {
       const working = emp.status === 'IN';
       return `
         <div class="card" data-id="${emp.id}">
@@ -532,7 +582,23 @@
           ${todayTimesHtml(emp.id)}
           ${working && emp.currentClockIn ? `<div class="since">since ${formatTime(emp.currentClockIn)}</div>` : ''}
         </div>`;
-    }).join('');
+    };
+    const groupHtml = (cls, label, list, emptyText) => `
+      <section class="group ${cls}">
+        <div class="group-head">
+          <span class="gdot"></span><span class="glabel">${label}</span><span class="gcount">${list.length}</span><span class="gline"></span>
+        </div>
+        <div class="group-cards">
+          ${list.length ? list.map(cardHtml).join('') : `<div class="group-empty">${emptyText}</div>`}
+        </div>
+      </section>`;
+
+    const ordered = sortedEmployees();
+    const workingList = ordered.filter(e => e.status === 'IN');
+    const offList = ordered.filter(e => e.status !== 'IN');
+    grid.innerHTML =
+      groupHtml('working', 'Working now', workingList, 'Nobody is clocked in') +
+      (offList.length ? groupHtml('off', 'Off clock', offList, '') : '');
 
     grid.querySelectorAll('.card').forEach(card => {
       card.addEventListener('click', () => openSheet(card.dataset.id));
