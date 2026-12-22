@@ -148,6 +148,26 @@
     user-select:none;
   }
   .card:active{ transform:scale(0.97); }
+
+  /* Clocked in: green glowing border on a green-tinted white card */
+  .card.is-in{
+    border-color:rgba(76,175,96,0.95);
+    background:linear-gradient(180deg, #E9F5EA 0%, var(--paper-raised) 72%);
+    box-shadow:
+      0 0 0 1px rgba(76,175,96,0.45),
+      0 0 12px rgba(76,175,96,0.55),
+      0 0 26px rgba(76,175,96,0.22),
+      var(--shadow);
+  }
+  /* Clocked out: softer red glow on a red-tinted white card */
+  .card.is-out{
+    border-color:rgba(214,92,82,0.7);
+    background:linear-gradient(180deg, #FAEDEB 0%, var(--paper-raised) 72%);
+    box-shadow:
+      0 0 0 1px rgba(214,92,82,0.28),
+      0 0 10px rgba(214,92,82,0.30),
+      var(--shadow);
+  }
   .card::before{
     /* punch hole, like a garment hang tag */
     content:"";
@@ -577,7 +597,7 @@
     const cardHtml = (emp) => {
       const working = emp.status === 'IN';
       return `
-        <div class="card" data-id="${emp.id}">
+        <div class="card ${working ? 'is-in' : 'is-out'}" data-id="${emp.id}">
           <p class="name">${escapeHtml(emp.name)}</p>
           <span class="badge ${working ? 'working' : 'off'}">
             <span class="dot"></span>${working ? 'Working' : 'Off Clock'}
